@@ -28,6 +28,7 @@
 #define IS_VALUE_NATIVE_VALUE(value) value_is_object_type(value, OBJ_NATIVE_VALUE)
 #define IS_VALUE_NATIVE_FUNCTION(value) value_is_object_type(value, OBJ_NATIVE_FUNCTION)
 #define IS_VALUE_ARRAY(value) value_is_object_type(value, OBJ_ARRAY)
+#define IS_VALUE_MAP(value) value_is_object_type(value, OBJ_MAP)
 
 #define VALUE_AS_STRING(value) ((object_string*)VALUE_AS_OBJECT(value))
 #define VALUE_AS_FUNCTION(value) ((object_function*)VALUE_AS_OBJECT(value))
@@ -36,6 +37,7 @@
 #define VALUE_AS_NATIVE_VALUE(value) ((object_native_type*)VALUE_AS_OBJECT(value))
 #define VALUE_AS_NATIVE_FUNCTION(value) ((object_native_function*)VALUE_AS_OBJECT(value))
 #define VALUE_AS_ARRAY(value) ((object_array*)VALUE_AS_OBJECT(value))
+#define VALUE_AS_MAP(value) ((object_map*)VALUE_AS_OBJECT(value))
 
 typedef struct {
   allocators* alloc;
@@ -50,6 +52,7 @@ typedef enum {
   OBJ_NATIVE_VALUE,
   OBJ_NATIVE_FUNCTION,
   OBJ_ARRAY,
+  OBJ_MAP,
 } object_type;
 
 struct object {
@@ -143,6 +146,13 @@ typedef struct {
 } object_array;
 
 object_array* create_object_array(const value* p_values, const uint32_t p_count, object_specs* p_specs);
+
+typedef struct {
+  object object;
+  value_map map;
+} object_map;
+
+object_map* create_object_map(const value* p_entries, const uint32_t p_entries_count, object_specs* p_specs);
 
 // TODO: instead of dispatch attach a static const function pointer to a destructor for each type on construction!!
 void object_dispatch_deinit(object* p_object, object_specs* p_specs);

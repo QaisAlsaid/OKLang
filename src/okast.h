@@ -45,6 +45,7 @@ typedef enum {
   AST_THIS_EXPRESSION,
   AST_SUPER_EXPRESSION,
   AST_ARRAY_EXPRESSION,
+  AST_MAP_ENTRY_EXPRESSION,
   AST_MAP_EXPRESSION,
   AST_SUBSCRIPT_EXPRESSION,
   AST_FUNCTION_EXPRESSION,
@@ -339,6 +340,34 @@ void ast_array_expression_init(ast_array_expression* p_array,
 void ast_array_expression_deinit(ast_array_expression* p_array);
 bool ast_array_expression_print(const ast_array_expression* p_array);
 string ast_array_expression_asprint(const ast_array_expression* p_array);
+
+typedef struct {
+  ast_expression expression;
+  ast_expression* key;
+  ast_expression* value;
+} ast_map_entry_expression;
+
+void ast_map_entry_expression_init(ast_map_entry_expression* p_map_entry,
+                                   const token p_token,
+                                   ast_expression* p_key,
+                                   ast_expression* p_value,
+                                   ast_specs* p_specs);
+void ast_map_entry_expression_deinit(ast_map_entry_expression* p_map_entry);
+bool ast_map_entry_expression_print(const ast_map_entry_expression* p_map_entry);
+string ast_map_entry_expression_asprint(const ast_map_entry_expression* p_map_entry);
+
+typedef struct {
+  ast_expression expression;
+  ast_expressions_list entries;
+} ast_map_expression;
+
+void ast_map_expression_init(ast_map_expression* p_map,
+                             const token p_token,
+                             ast_expressions_list p_entries,
+                             ast_specs* p_specs);
+void ast_map_expression_deinit(ast_map_expression* p_map);
+bool ast_map_expression_print(const ast_map_expression* p_map);
+string ast_map_expression_asprint(const ast_map_expression* p_map);
 
 typedef struct {
   ast_expression expression;

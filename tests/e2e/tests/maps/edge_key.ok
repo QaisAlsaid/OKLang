@@ -1,0 +1,7 @@
+let m = {0: "zero", 1: "int"};
+print(m[1.0]); // expect: int
+m[1.0] = "double";
+print(m[1]); // expect: double
+print(m[-0]); // expect: zero
+m[-0] = "-zero";
+print(m[0]); // expect: -zero

@@ -129,6 +129,7 @@ static bool op_is_two_words(opcode p_op) {
   case OP_INDEX_GET_LONG:
   case OP_INDEX_SET_LONG:
   case OP_ARRAY_NEW_LONG:
+  case OP_MAP_NEW_LONG:
     return true;
   default:
     return false;

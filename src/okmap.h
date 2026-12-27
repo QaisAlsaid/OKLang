@@ -21,9 +21,10 @@
   };                                                                                                                   \
   void name##_init(name* p_map, allocators* p_alloc, void* p_userdata);                                                \
   void name##_deinit(name* p_map);                                                                                     \
-  value_type* name##_get(name* p_map, probe_type p_probe);              /* NULL: not found */                          \
+  value_type* name##_get(const name* p_map, probe_type p_probe);        /* NULL: not found */                          \
   bool name##_set(name* p_map, probe_type p_probe, value_type p_value); /* false: oom */                               \
-  bool name##_remove(name* p_map, probe_type p_probe);                  /* false: not found */
+  bool name##_remove(name* p_map, probe_type p_probe);                  /* false: not found */                         \
+  // TODO: bool name##_ensure(name* p_map, size_t p_additional);                 /* false: oom */
 
 // best api ever, so nice and easy to use >_<
 #define MAP_DEFINE(name,                                                                                               \
@@ -132,7 +133,33 @@
     return true;                                                                                                       \
   }                                                                                                                    \
                                                                                                                        \
-  value_type* name##_get(name* p_map, probe_type p_probe) {                                                            \
+  bool name##_ensure(name* p_map, size_t p_additional) {                                                               \
+    const size_t required = p_map->count + p_additional;                                                               \
+    if (required <= p_map->capacity - (p_map->capacity >> 2)) {                                                        \
+      return true;                                                                                                     \
+    }                                                                                                                  \
+                                                                                                                       \
+    if (p_map->count == 0) {                                                                                           \
+      size_t target = 8;                                                                                               \
+      while (required > target - (target >> 2)) {                                                                      \
+        if (target > p_map->max_elements / 2) {                                                                        \
+          return false;                                                                                                \
+        }                                                                                                              \
+        target *= 2;                                                                                                   \
+      }                                                                                                                \
+      p_map->capacity = target / 2;                                                                                    \
+      return name##_grow(p_map);                                                                                       \
+    }                                                                                                                  \
+                                                                                                                       \
+    while (required > p_map->capacity - (p_map->capacity >> 2)) {                                                      \
+      if (!name##_grow(p_map)) {                                                                                       \
+        return false;                                                                                                  \
+      }                                                                                                                \
+    }                                                                                                                  \
+    return true;                                                                                                       \
+  }                                                                                                                    \
+                                                                                                                       \
+  value_type* name##_get(const name* p_map, probe_type p_probe) {                                                      \
     size_t slot = 0;                                                                                                   \
     if (name##_find_slot(p_map, &slot, probe_hash(p_probe, p_map->userdata), p_probe)) {                               \
       return &p_map->values[slot];                                                                                     \

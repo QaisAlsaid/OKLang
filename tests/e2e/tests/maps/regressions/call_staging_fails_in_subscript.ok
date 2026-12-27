@@ -1,0 +1,11 @@
+// call staging failed because call expr assumed dest is always at top
+// and because resolve subscript allocated 2 registers before it calls into compile_expression, both are now fixed, the assumption in call expr and the non standard behavior in the callers.
+
+let m = {};
+m[0] = 1;
+fu get_map(x) {
+  print(x); // expect: 99
+  return m;
+}
+get_map(99)[0] = 44;
+print(m[0]); // expect: 44

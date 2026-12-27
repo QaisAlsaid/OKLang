@@ -226,6 +226,15 @@ perform_index_get(vm* p_vm, register_file* p_reg, call_frame* p_frame, uint16_t 
       runtime_error(p_vm, "invalid index type, must be a whole number.");
       goto invalid;
     }
+  } else if (IS_VALUE_MAP(p_on)) {
+    ASSERT_MSG(!IS_VALUE_STRICTLY_EMPTY_MARKER(p_index), "how did we get here!");
+    object_map* map = VALUE_AS_MAP(p_on);
+    const value* v = value_map_get(&map->map, p_index);
+    if (v == NULL) {
+      p_reg->array.data[base + p_dest] = NULL_AS_VALUE();
+    } else {
+      p_reg->array.data[base + p_dest] = *v;
+    }
   } else {
     runtime_error(p_vm, "type is not subscriptable.");
   invalid: {
@@ -262,6 +271,13 @@ perform_index_set(vm* p_vm, register_file* p_reg, call_frame* p_frame, value p_o
     } else {
     invalid_index:
       runtime_error(p_vm, "invalid index type, must be a whole number.");
+      goto invalid;
+    }
+  } else if (IS_VALUE_MAP(p_on)) {
+    ASSERT_MSG(!IS_VALUE_STRICTLY_EMPTY_MARKER(p_index), "how did we get here!");
+    object_map* map = VALUE_AS_MAP(p_on);
+    if (!value_map_set(&map->map, p_index, p_value)) {
+      runtime_error(p_vm, "out of memory: failed to insert into map.");
       goto invalid;
     }
   } else {
@@ -1261,6 +1277,35 @@ interpret_result run_until(vm* p_vm, uint32_t p_call_depth) {
         return result;
       }
       REG_AT(A) = OBJECT_AS_VALUE(arr);
+      break;
+    }
+    case OP_MAP_NEW: {
+      const uint8_t a = a_of(instruction);
+      const uint8_t b = b_of(instruction);
+      const uint8_t c = c_of(instruction);
+      object_specs s = {.alloc = p_vm->alloc, .store = p_vm->objects_store};
+      object_map* map = create_object_map(reg->array.data + frame->registers_base + b, c, &s);
+      if (map == NULL) {
+        runtime_error(p_vm, "out of memory: can't allocate map.");
+        interpret_result result = {RUNTIME_ERROR, NULL_AS_VALUE()};
+        return result;
+      }
+      REG_AT(a) = OBJECT_AS_VALUE(map);
+      break;
+    }
+    case OP_MAP_NEW_LONG: {
+      const word2 words = JOIN_WORD(instruction);
+      const uint16_t A = A_of(words);
+      const uint16_t B = B_of(words);
+      const uint16_t C = C_of(words);
+      object_specs s = {.alloc = p_vm->alloc, .store = p_vm->objects_store};
+      object_map* map = create_object_map(reg->array.data + frame->registers_base + B, C, &s);
+      if (map == NULL) {
+        runtime_error(p_vm, "out of memory: can't allocate map.");
+        interpret_result result = {RUNTIME_ERROR, NULL_AS_VALUE()};
+        return result;
+      }
+      REG_AT(A) = OBJECT_AS_VALUE(map);
       break;
     }
     case OP_NOT: {

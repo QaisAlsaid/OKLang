@@ -1,0 +1,12 @@
+let m = {};
+let arr = [1, 2];
+m[arr] = 1;
+print(m[arr]); // expect: 1
+print(m[[1, 2]]); // expect: null
+
+fu key() {
+  print("key");
+}
+
+m[key] = key;
+m[key](); // expect: key

@@ -5,6 +5,8 @@
 #include <stdint.h>
 
 #include "okarray.h"
+#include "okmap.h"
+#include "okutils.h"
 
 /*=============================boxed memory layout=================================
  *
@@ -38,9 +40,9 @@
 #define TAG_TRUE 2
 #define TAG_OBJECT 3
 #define TAG_INT 4
-#define TAG_USER 5       // pointer or whatever as long as it is 48bits
-#define TAG_RESERVED_1 6 // not used yet
-#define TAG_RESERVED_2 7 // not used yet
+#define TAG_USER 5         // pointer or whatever as long as it is 48bits
+#define TAG_EMPTY_MARKER 6 // used in map for empty slots, can never be set from the language surface
+#define TAG_RESERVED 7     // not used yet
 
 #define TAG_NULL_MASK UINT64_C(0x0000000000000000)
 #define TAG_FALSE_MASK UINT64_C(0x0001000000000000)
@@ -48,8 +50,8 @@
 #define TAG_OBJECT_MASK UINT64_C(0x0003000000000000)
 #define TAG_INT_MASK UINT64_C(0x8000000000000000)
 #define TAG_USER_MASK UINT64_C(0x8001000000000000)
-#define TAG_RESERVED_1_MASK UINT64_C(0x8002000000000000)
-#define TAG_RESERVED_2_MASK UINT64_C(0x8003000000000000)
+#define TAG_EMPTY_MARKER_MASK UINT64_C(0x8002000000000000)
+#define TAG_RESERVED_MASK UINT64_C(0x8003000000000000)
 
 #define VALUE_TAG(v) ((v) & TAG_MASK)
 #define VALUE_PAYLOAD(v) ((v) & PAYLOAD_MASK)
@@ -62,20 +64,23 @@
 #define IS_VALUE_OBJECT(v) (VALUE_TAG(v) == TAG_OBJECT_MASK)
 #define IS_VALUE_INT(v) (VALUE_TAG(v) == TAG_INT_MASK)
 #define IS_VALUE_USER(v) (VALUE_TAG(v) == TAG_USER_MASK)
+#define IS_VALUE_EMPTY_MARKER(v) (VALUE_TAG(v) == TAG_EMPTY_MARKER_MASK)
 
 #define IS_VALUE_STRICTLY_NULL(v) (!IS_VALUE_NUMBER(v) && IS_VALUE_NULL(v))
 #define IS_VALUE_STRICTLY_BOOL(v) (!IS_VALUE_NUMBER(v) && IS_VALUE_BOOL(v))
 #define IS_VALUE_STRICTLY_OBJECT(v) (!IS_VALUE_NUMBER(v) && IS_VALUE_OBJECT(v))
 #define IS_VALUE_STRICTLY_INT(v) (!IS_VALUE_NUMBER(v) && IS_VALUE_INT(v))
 #define IS_VALUE_STRICTLY_USER(v) (!IS_VALUE_NUMBER(v) && IS_VALUE_USER(v))
+#define IS_VALUE_STRICTLY_EMPTY_MARKER(v) (!IS_VALUE_NUMBER(v) && IS_VALUE_EMPTY_MARKER(v))
 
 #define NUMBER_AS_VALUE(n) number_to_value(n)
-#define NULL_AS_VALUE() TAGGED_VALUE(TAG_NULL_MASK, 0)
-#define BOOL_AS_VALUE(b) TAGGED_VALUE((b) ? TAG_TRUE_MASK : TAG_FALSE_MASK, 0)
+#define NULL_AS_VALUE() TAGGED_VALUE(TAG_NULL_MASK, UINT64_C(0))
+#define BOOL_AS_VALUE(b) TAGGED_VALUE((b) ? TAG_TRUE_MASK : TAG_FALSE_MASK, UINT64_C(0))
 #define OBJECT_AS_VALUE(o) TAGGED_VALUE(TAG_OBJECT_MASK, (uint64_t)(uintptr_t)(o))
 #define INT_AS_VALUE(i) TAGGED_VALUE(TAG_INT_MASK, int_to_payload(i))
 #define USER_AS_VALUE(u) TAGGED_VALUE(TAG_USER_MASK, (uint64_t)(u))
 #define USER_PTR_AS_VALUE(u) TAGGED_VALUE(TAG_USER_MASK, (uint64_t)(uintptr_t)(u))
+#define EMPTY_MARKER_AS_VALUE() TAGGED_VALUE(TAG_EMPTY_MARKER_MASK, UINT64_C(0))
 
 #define VALUE_AS_NUMBER(v) value_to_number(v)
 #define VALUE_AS_NULL(v) NULL
@@ -135,5 +140,6 @@ static inline int64_t payload_to_int(uint64_t p_payload) {
 void value_debug_print(value p_value);
 
 ARRAY_DECLARE(value_array, value)
+MAP_DECLARE(value_map, value, value, value, hash_t)
 
 #endif // OK_VALUE_H

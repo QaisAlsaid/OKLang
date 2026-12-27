@@ -2,11 +2,6 @@
 
 #include "okutils.h"
 
-#define ARE_KEYS_EQUAL(lhs, rhs)                                                                                       \
-  (string_get_length(&lhs.string) == string_get_length(&rhs.string) &&                                                 \
-   strncmp(lhs.string.chars, rhs.string.chars, string_get_length(&lhs.string)) == 0)
-#define GET_HASH(key) (key.hash)
-
 ARRAY_DEFINE(global_values, value, ARRAY_DEFAULT_TYPE_DEINIT)
 ARRAY_DEFINE(global_descriptors, global, ARRAY_DEFAULT_TYPE_DEINIT)
 

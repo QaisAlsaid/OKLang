@@ -1,0 +1,12 @@
+let k = 0;
+let m = {k: 1, k + 2: 2};
+print m[0]; // expect: 1
+print m[2]; // expect: 2
+
+fu key(i) {
+  return i + 1;
+}
+
+let m2 = { key(0): 10, key(1): 20 };
+print m2[1]; // expect: 10
+print m2[2]; // expect: 20

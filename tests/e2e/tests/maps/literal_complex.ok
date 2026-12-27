@@ -1,0 +1,11 @@
+let mut store = 0;
+
+fu supply() {
+  store = store + 1;
+  return store;
+}
+
+let m = { supply(): supply(), supply(): supply() };
+
+print(m[1]); // expect: 2
+print(m[3]); // expect: 4

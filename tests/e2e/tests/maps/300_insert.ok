@@ -1,0 +1,6 @@
+let mut m = {};
+for let mut i = 0; i < 300; i = i + 1 {
+  m[i] = i * 2;
+}
+print(m[0]); // expect: 0
+print(m[299]); // expect: 598

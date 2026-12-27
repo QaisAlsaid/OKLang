@@ -63,6 +63,8 @@ static void register_allocator_deinit(register_allocator* p_regalloc) {
   register_allocator_init(p_regalloc, p_regalloc->alloc);
 }
 
+// TODO: report register allocation errors (do not assume oom, could be oor).
+
 static bool register_allocator_allocate_local(register_allocator* p_regalloc, _register* p_out) {
   if (p_regalloc->local_top >= REGISTERS_MAX) {
     p_out->errors = REGISTER_OVERFLOW;
@@ -83,10 +85,11 @@ static bool register_allocator_allocate_local(register_allocator* p_regalloc, _r
 }
 
 static bool register_allocator_allocate_temp(register_allocator* p_regalloc, _register* p_out) {
-  if (p_regalloc->registers_count >= REGISTERS_MAX) {
+  if (p_regalloc->temp_top >= REGISTERS_MAX) {
     p_out->errors = REGISTER_OVERFLOW;
     return false;
   }
+
   p_out->index = p_regalloc->temp_top;
   p_out->flags = REGISTER_FLAG_NONE;
   p_out->errors = REGISTER_OK;
@@ -418,6 +421,11 @@ static bool compile_array_expression(compiler* p_compiler,
                                      _register p_dest,
                                      uint32_t p_requested_count,
                                      expression_result* p_out);
+static bool compile_map_expression(compiler* p_compiler,
+                                   ast_map_expression* p_map,
+                                   _register p_dest,
+                                   uint32_t p_requested_count,
+                                   expression_result* p_out);
 static bool compile_subscript_expression(compiler* p_compiler,
                                          ast_subscript_expression* p_subscript,
                                          _register p_dest,
@@ -639,6 +647,9 @@ static bool compile_expression(compiler* p_compiler,
   case AST_ARRAY_EXPRESSION:
     result =
         compile_array_expression(p_compiler, (ast_array_expression*)p_expression, p_dest, p_requested_count, p_out);
+    break;
+  case AST_MAP_EXPRESSION:
+    result = compile_map_expression(p_compiler, (ast_map_expression*)p_expression, p_dest, p_requested_count, p_out);
     break;
   case AST_SUBSCRIPT_EXPRESSION:
     result = compile_subscript_expression(
@@ -1133,16 +1144,19 @@ static location resolve_variable(compiler* p_compiler, const ok_string_view p_id
 static subscript resolve_subscript(compiler* p_compiler, ast_subscript_expression* p_subscript) {
   compile_context* context = current_context(p_compiler);
   _register subscriptable, index;
-  if (!register_allocator_allocate_temp(&context->register_allocator, &subscriptable) ||
-      !register_allocator_allocate_temp(&context->register_allocator, &index)) {
+  expression_result subscriptable_result, index_result;
+  if (!register_allocator_allocate_temp(&context->register_allocator, &subscriptable)) {
     report_oom(p_compiler, (ast_node*)p_subscript);
     goto fail;
   }
-  expression_result subscriptable_result, index_result;
   if (!compile_expression(p_compiler, p_subscript->subscriptable, subscriptable, 1, &subscriptable_result)) {
     goto fail;
   }
   if (!materialize_into(p_compiler, &subscriptable_result.value, subscriptable, (ast_node*)p_subscript)) {
+    goto fail;
+  }
+  if (!register_allocator_allocate_temp(&context->register_allocator, &index)) {
+    report_oom(p_compiler, (ast_node*)p_subscript);
     goto fail;
   }
   if (!compile_expression(p_compiler, p_subscript->index, index, 1, &index_result)) {
@@ -2155,11 +2169,14 @@ static bool compile_expressions_list(
     return false;
   }
   *p_args_start = (_register){0, REGISTER_FLAG_DEVNULL, REGISTER_OK};
+  const uint16_t base = regalloc->temp_top;
   for (uint32_t i = 0; i < p_list->count; ++i) {
     _register argreg;
     if (!register_allocator_allocate_temp(regalloc, &argreg)) {
+      report_oom(p_compiler, p_author);
       return false;
     }
+    ASSERT(argreg.index == base + i);
     ast_expression* arg = p_list->data[i];
     expression_result result;
     if (!compile_expression(p_compiler, arg, argreg, 1, &result)) {
@@ -2183,12 +2200,20 @@ bool compile_call_expression(compiler* p_compiler,
                              expression_result* p_out) {
   CRASH_MSG(p_requested_count <= 1, "unimplemented multi-result.");
 
+  register_allocator* regalloc = &current_context(p_compiler)->register_allocator;
+
+  _register call_base = p_dest;
+  if (p_dest.index != regalloc->temp_top - 1) {
+    register_allocator_allocate_temp(regalloc, &call_base);
+  }
+  ASSERT(call_base.index == regalloc->temp_top - 1);
+
   expression_result callable;
   if (!compile_expression(p_compiler, p_call->callable, p_dest, 1, &callable)) {
     return false;
   }
   // the callable must be moved into p_dest even when it already lives in another register
-  if (!materialize_into(p_compiler, &callable.value, p_dest, (ast_node*)p_call)) {
+  if (!materialize_into(p_compiler, &callable.value, call_base, (ast_node*)p_call)) {
     return false;
   }
   _register args;
@@ -2199,19 +2224,19 @@ bool compile_call_expression(compiler* p_compiler,
     return false;
   }
   const uint32_t argc = p_call->arguments.count;
-  const bool is_long = p_dest.index > a_MAX || (argc > 0 && args.index > a_MAX) || argc > b_MAX;
+  const bool is_long = call_base.index > a_MAX || (argc > 0 && args.index > a_MAX) || argc > b_MAX;
   if (is_long) {
-    if (!emit_word2(p_compiler, encode_OPPABCQ(OP_CALL_LONG, false, p_dest.index, argc, 2, 0), (ast_node*)p_call)) {
+    if (!emit_word2(p_compiler, encode_OPPABCQ(OP_CALL_LONG, false, call_base.index, argc, 2, 0), (ast_node*)p_call)) {
       report_oom(p_compiler, (ast_node*)p_call);
       return false;
     }
   } else {
-    if (!emit_word(p_compiler, encode_oppabc(OP_CALL, false, p_dest.index, argc, 2), (ast_node*)p_call)) {
+    if (!emit_word(p_compiler, encode_oppabc(OP_CALL, false, call_base.index, argc, 2), (ast_node*)p_call)) {
       report_oom(p_compiler, (ast_node*)p_call);
       return false;
     }
   }
-  p_out->value = (location){p_dest.index, LOCATION_KIND_REGISTER, LOCATION_OK};
+  p_out->value = (location){call_base.index, LOCATION_KIND_REGISTER, LOCATION_OK};
   p_out->lvalue = (lvalue){.kind = LVALUE_INVALID};
   p_out->count = 1;
   p_out->type = EXPRESSION_VALUE;
@@ -2219,6 +2244,7 @@ bool compile_call_expression(compiler* p_compiler,
 }
 
 #define ARRAY_LITERAL_MAX C_MAX
+#define MAP_LITERAL_MAX (C_MAX / 2)
 
 static bool compile_array_expression(compiler* p_compiler,
                                      ast_array_expression* p_array,
@@ -2251,12 +2277,97 @@ static bool compile_array_expression(compiler* p_compiler,
   return true;
 }
 
+static bool compile_map_entries(compiler* p_compiler,
+                                ast_expressions_list* p_list,
+                                _register* p_entries_start,
+                                ast_node* p_author) {
+  allocators* alloc = p_compiler->alloc;
+  register_allocator* regalloc = &current_context(p_compiler)->register_allocator;
+  if (p_list->count > MAP_LITERAL_MAX) {
+    string note = asprint(alloc, "limit is: %d.", MAP_LITERAL_MAX);
+    error_at_noted(p_compiler,
+                   p_author,
+                   ok_create_string_view("too many map entries.", OK_STRING_VIEW_CALCULATE_LENGTH, true),
+                   ok_create_string_view_from_string(note));
+    string_deinit(&note, alloc);
+    return false;
+  }
+  *p_entries_start = (_register){0, REGISTER_FLAG_DEVNULL, REGISTER_OK};
+  const uint16_t base = regalloc->temp_top;
+  for (uint32_t i = 0; i < p_list->count; ++i) {
+    ast_expression* expr = p_list->data[i];
+    ASSERT(expr->node.node_type == AST_MAP_ENTRY_EXPRESSION);
+    ast_map_entry_expression* entry = (ast_map_entry_expression*)expr;
+
+    _register key_reg, value_reg;
+    expression_result key_result, value_result;
+    if (!register_allocator_allocate_temp(regalloc, &key_reg)) {
+      report_oom(p_compiler, p_author);
+      return false;
+    }
+    ASSERT(key_reg.index == base + (i * 2));
+
+    if (!compile_expression(p_compiler, entry->key, key_reg, 1, &key_result)) {
+      return false;
+    }
+    if (!materialize_into(p_compiler, &key_result.value, key_reg, p_author)) {
+      return false;
+    }
+    if (!register_allocator_allocate_temp(regalloc, &value_reg)) {
+      report_oom(p_compiler, p_author);
+      return false;
+    }
+    ASSERT(value_reg.index == base + (i * 2) + 1);
+
+    if (!compile_expression(p_compiler, entry->value, value_reg, 1, &value_result)) {
+      return false;
+    }
+    if (!materialize_into(p_compiler, &value_result.value, value_reg, p_author)) {
+      return false;
+    }
+    if (i == 0) {
+      *p_entries_start = key_reg;
+    }
+  }
+  return true;
+}
+
+static bool compile_map_expression(compiler* p_compiler,
+                                   ast_map_expression* p_map,
+                                   _register p_dest,
+                                   uint32_t p_requested_count,
+                                   expression_result* p_out) {
+  ASSERT(p_requested_count <= 1);
+  _register args_start;
+  if (!compile_map_entries(p_compiler, &p_map->entries, &args_start, (ast_node*)p_map)) {
+    return false;
+  }
+  const uint32_t count = p_map->entries.count;
+  const bool is_long = p_dest.index > a_MAX || args_start.index > b_MAX || count > c_MAX;
+  if (is_long) {
+    if (!emit_word2(p_compiler,
+                    encode_OPPABCQ(OP_MAP_NEW_LONG, 0, p_dest.index, args_start.index, count, 0),
+                    (ast_node*)p_map)) {
+      return false;
+    }
+  } else {
+    if (!emit_word(p_compiler, encode_oppabc(OP_MAP_NEW, 0, p_dest.index, args_start.index, count), (ast_node*)p_map)) {
+      return false;
+    }
+  }
+  p_out->value = (location){p_dest.index, LOCATION_KIND_REGISTER, LOCATION_OK};
+  p_out->lvalue = (lvalue){.kind = LVALUE_INVALID};
+  p_out->count = 1;
+  p_out->type = EXPRESSION_VALUE;
+  return true;
+}
+
 static bool compile_subscript_expression(compiler* p_compiler,
                                          ast_subscript_expression* p_subscript,
                                          _register p_dest,
                                          uint32_t p_requested_count,
                                          expression_result* p_out) {
-  ASSERT_MSG(p_requested_count <= 1, "invalid requested count to compile_subscript_expression.");
+  ASSERT(p_requested_count <= 1);
   subscript sub = resolve_subscript(p_compiler, p_subscript);
   if (sub.base.errors != LOCATION_OK) {
     return false;

@@ -57,4 +57,10 @@ inline static hash_t hash_combine(const hash_t p_first, hash_t p_second) {
   return p_first ^ (p_second + 0x9e3779b9 + (p_first << 6) + (p_first >> 2));
 }
 
+static inline uint64_t splitmix64(uint64_t z) {
+  z = (z ^ (z >> 30)) * UINT64_C(0xBF58476D1CE4E5B9);
+  z = (z ^ (z >> 27)) * UINT64_C(0x94D049BB133111EB);
+  return z ^ (z >> 31);
+}
+
 #endif // OK_UTILS_H

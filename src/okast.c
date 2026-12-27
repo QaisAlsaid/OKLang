@@ -6,7 +6,10 @@
 #include <string.h>
 
 #include "okast.h"
+#include "okdef.h"
 #include "okutils.h"
+
+// TODO: bad
 
 #define AST_LIST_X(X)                                                                                                  \
   X(AST_NODE, ast_node)                                                                                                \
@@ -31,7 +34,8 @@
   /*X(AST_THIS_EXPRESSION, ast_this_expression)*/                                                                      \
   /*X(AST_SUPER_EXPRESSION, ast_super_expression)*/                                                                    \
   X(AST_ARRAY_EXPRESSION, ast_array_expression)                                                                        \
-  /*X(AST_MAP_EXPRESSION, ast_map_expression)*/                                                                        \
+  X(AST_MAP_EXPRESSION, ast_map_expression)                                                                            \
+  X(AST_MAP_ENTRY_EXPRESSION, ast_map_entry_expression)                                                                \
   X(AST_SUBSCRIPT_EXPRESSION, ast_subscript_expression)                                                                \
   X(AST_FUNCTION_EXPRESSION, ast_function_expression)                                                                  \
   X(AST_EMPTY_STATEMENT, ast_empty_statement)                                                                          \
@@ -706,6 +710,9 @@ bool ast_call_expression_print(const ast_call_expression* p_call) {
   status &= printf("(") > 0;
   for (uint32_t i = 0; i < p_call->arguments.count; ++i) {
     status &= ast_dispatch_print((ast_node*)p_call->arguments.data[i]);
+    if (i < p_call->arguments.count - 1) {
+      status &= printf(", ");
+    }
   }
   status &= printf(")") > 0;
   return status;
@@ -716,7 +723,7 @@ string ast_call_expression_asprint(const ast_call_expression* p_call) {
   string callable_str = ast_dispatch_asprint((ast_node*)p_call->callable);
   string args_str = ast_expressions_list_asprint(&p_call->arguments,
                                                  ok_create_string_view(", ", OK_STRING_VIEW_CALCULATE_LENGTH, true));
-  string ret = asprint(p_call->expression.node.alloc, "%s(%s)", callable_str.chars, args_str.chars);
+  string ret = asprint(alloc, "%s(%s)", callable_str.chars, args_str.chars);
   string_deinit(&callable_str, alloc);
   string_deinit(&args_str, alloc);
   return ret;
@@ -739,6 +746,9 @@ bool ast_array_expression_print(const ast_array_expression* p_array) {
   bool status = printf("(") > 0;
   for (uint32_t i = 0; i < p_array->elements.count; ++i) {
     status &= ast_dispatch_print((ast_node*)p_array->elements.data[i]);
+    if (i < p_array->elements.count - 1) {
+      printf(", ");
+    }
   }
   status &= printf(")") > 0;
   return status;
@@ -748,7 +758,79 @@ string ast_array_expression_asprint(const ast_array_expression* p_array) {
   allocators* alloc = p_array->expression.node.alloc;
   string args_str = ast_expressions_list_asprint(&p_array->elements,
                                                  ok_create_string_view(", ", OK_STRING_VIEW_CALCULATE_LENGTH, true));
-  string ret = asprint(p_array->expression.node.alloc, "[%s]", args_str.chars);
+  string ret = asprint(alloc, "[%s]", args_str.chars);
+  string_deinit(&args_str, alloc);
+  return ret;
+}
+
+void ast_map_entry_expression_init(ast_map_entry_expression* p_map_entry,
+                                   const token p_token,
+                                   ast_expression* p_key,
+                                   ast_expression* p_value,
+                                   ast_specs* p_specs) {
+  ast_expression_init(&p_map_entry->expression, AST_MAP_ENTRY_EXPRESSION, p_token, p_specs);
+  p_map_entry->key = p_key;
+  p_map_entry->value = p_value;
+}
+
+void ast_map_entry_expression_deinit(ast_map_entry_expression* p_map_entry) {
+  ast_dispatch_deinit((ast_node*)p_map_entry->key);
+  ast_dispatch_deinit((ast_node*)p_map_entry->value);
+  allocators* alloc = p_map_entry->expression.node.alloc;
+  alloc->release(alloc, p_map_entry->key);
+  alloc->release(alloc, p_map_entry->value);
+  p_map_entry->key = NULL;
+  p_map_entry->value = NULL;
+  ast_expression_deinit(&p_map_entry->expression);
+}
+
+bool ast_map_entry_expression_print(const ast_map_entry_expression* p_map_entry) {
+  bool status = ast_dispatch_print((ast_node*)p_map_entry->key);
+  status &= printf(": ") > 0;
+  status &= ast_dispatch_print((ast_node*)p_map_entry->value);
+  return status;
+}
+
+string ast_map_entry_expression_asprint(const ast_map_entry_expression* p_map_entry) {
+  allocators* alloc = p_map_entry->expression.node.alloc;
+  string key_str = ast_dispatch_asprint((ast_node*)p_map_entry->key);
+  string value_str = ast_dispatch_asprint((ast_node*)p_map_entry->value);
+  string ret = asprint(alloc, "%s: %s", key_str.chars, value_str.chars);
+  string_deinit(&key_str, alloc);
+  string_deinit(&value_str, alloc);
+  return ret;
+}
+
+void ast_map_expression_init(ast_map_expression* p_map,
+                             const token p_token,
+                             ast_expressions_list p_entries,
+                             ast_specs* p_specs) {
+  ast_expression_init(&p_map->expression, AST_MAP_EXPRESSION, p_token, p_specs);
+  p_map->entries = p_entries;
+}
+
+void ast_map_expression_deinit(ast_map_expression* p_map) {
+  ast_expressions_list_deinit(&p_map->entries);
+  ast_expression_deinit(&p_map->expression);
+}
+
+bool ast_map_expression_print(const ast_map_expression* p_map) {
+  bool status = printf("{") > 0;
+  for (uint32_t i = 0; i < p_map->entries.count; ++i) {
+    status &= ast_dispatch_print((ast_node*)p_map->entries.data[i]);
+    if (i < p_map->entries.count - 1) {
+      printf(", ");
+    }
+  }
+  status &= printf("}") > 0;
+  return status;
+}
+
+string ast_map_expression_asprint(const ast_map_expression* p_map) {
+  allocators* alloc = p_map->expression.node.alloc;
+  string args_str =
+      ast_expressions_list_asprint(&p_map->entries, ok_create_string_view(", ", OK_STRING_VIEW_CALCULATE_LENGTH, true));
+  string ret = asprint(alloc, "{%s}", args_str.chars);
   string_deinit(&args_str, alloc);
   return ret;
 }

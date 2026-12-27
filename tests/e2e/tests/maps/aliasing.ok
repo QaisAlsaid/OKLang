@@ -1,0 +1,8 @@
+let a = {};
+let b = a;
+a["k"] = 1;
+print(b["k"]); // expect: 1
+b["j"] = 2;
+print(a == b); // expect: true
+let other = {};
+print(a == other); // expect: false

@@ -1,0 +1,3 @@
+let m = {"inner": {"x": [1, 2, 3]}, "n": 5};
+print m["inner"]["x"][1]; // expect: 2
+print m["n"]; // expect: 5

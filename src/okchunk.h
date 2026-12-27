@@ -94,6 +94,7 @@ typedef enum {
  * a', b':      12bit, meaning defined by each op.
  * A, B, C:     16bit, meaning defined by each op.
  *
+ * i:    usually the current index when it implies a loop
  * top:  frame top (in active calls is the same as register top but the vm separates the 2 concepts)
  * r[x]: register (*relevant* frame window)
  * k[x]: constant
@@ -159,8 +160,10 @@ typedef enum {
   OP_INDEX_SET_LONG,     // 2w:   (p, A, B, C, q) -> r[A][p ? k[B] : r[B]] = q ? k[C] : r[C]
   OP_INDEX_GET,          // w:    (p, a, b, c)    -> r[a] = r[b][p ? k[c] : r[c]]
   OP_INDEX_GET_LONG,     // 2w:   (p, A, B, C)    -> r[A] = r[B][p ? k[C] : r[C]]
-  OP_ARRAY_NEW,          // w:    (a, b, c)       -> r[a] = r[b] ... r[b + c - 1]
-  OP_ARRAY_NEW_LONG,     // 2w:   (A, B, C)       -> r[A] = r[B] ... r[B + C - 1]
+  OP_ARRAY_NEW,          // w:    (a, b, c)       -> r[a] = ARRAY(r[b] ... r[b + c - 1])
+  OP_ARRAY_NEW_LONG,     // 2w:   (A, B, C)       -> r[A] = ARRAY(r[B] ... r[B + C - 1])
+  OP_MAP_NEW,            // w:    (a, b, c)       -> r[a] = MAP(r[b] ... r[b + (c * 2) - 1]); where: ((i - b) & 1) == 0 ? key : value
+  OP_MAP_NEW_LONG,       // 2w:   (A, B, C)       -> r[A] = MAP(r[B] ... r[B + (C * 2) - 1]); { same as key:value invariant as narrow variant }
   OP_NOT,                // w:    (p, a', b')     -> r[a'] = p == 0 ? !r[b'] : !k[b'] 
   OP_NOT_LONG,           // 2w:   (p, A, B)       -> r[A] = p == 0 ? !r[B] : !k[B]
   OP_NEGATE,             // w:    (p, a', b')     -> r[a'] = p == 0 ? -r[b'] : -k[b']

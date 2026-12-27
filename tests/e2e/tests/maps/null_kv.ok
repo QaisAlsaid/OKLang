@@ -1,0 +1,5 @@
+let m = {"a": null, null: "a"};
+print(m["a"]); // expect: null
+print(m[null]); // expect: a
+m[null] = "123";
+print(m[null]); // expect: 123

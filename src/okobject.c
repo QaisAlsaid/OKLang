@@ -245,12 +245,52 @@ void object_array_deinit(object_array* p_array, object_specs* p_specs) {
 
 object_array* create_object_array(const value* p_values, const uint32_t p_count, object_specs* p_specs) {
   object_array* arr = p_specs->alloc->allocate(p_specs->alloc, sizeof(object_array));
+  if (arr == NULL) {
+    return NULL;
+  }
   if (!object_array_init(arr, p_values, p_count, p_specs)) {
     p_specs->alloc->release(p_specs->alloc, arr);
     return NULL;
   }
   object_store_append(p_specs->store, (object*)arr);
   return arr;
+}
+
+bool object_map_init(object_map* p_map, const value* p_entries, const uint32_t p_entries_count, object_specs* p_specs) {
+  object_init(&p_map->object, OBJ_MAP);
+  value_map_init(&p_map->map, p_specs->alloc, NULL);
+  // if (!value_map_ensure(&p_map->map, p_entries_count * 2)) {
+  //   return false;
+  // }
+
+  for (uint32_t i = 0; i < p_entries_count; ++i) {
+    const value key = p_entries[i * 2];
+    const value value = p_entries[i * 2 + 1];
+    if (!value_map_set(&p_map->map, key, value)) {
+      value_map_deinit(&p_map->map);
+      return false;
+    }
+  }
+  return true;
+}
+
+void object_map_deinit(object_map* p_map, object_specs* p_specs) {
+  (void)p_specs;
+  value_map_deinit(&p_map->map);
+  object_deinit(&p_map->object);
+}
+
+object_map* create_object_map(const value* p_entries, const uint32_t p_entries_count, object_specs* p_specs) {
+  object_map* map = p_specs->alloc->allocate(p_specs->alloc, sizeof(object_map));
+  if (map == NULL) {
+    return NULL;
+  }
+  if (!object_map_init(map, p_entries, p_entries_count, p_specs)) {
+    p_specs->alloc->release(p_specs->alloc, map);
+    return NULL;
+  }
+  object_store_append(p_specs->store, (object*)map);
+  return map;
 }
 
 void object_dispatch_deinit(object* p_object, object_specs* p_specs) {
@@ -275,6 +315,9 @@ void object_dispatch_deinit(object* p_object, object_specs* p_specs) {
     break;
   case OBJ_ARRAY:
     object_array_deinit((object_array*)p_object, p_specs);
+    break;
+  case OBJ_MAP:
+    object_map_deinit((object_map*)p_object, p_specs);
     break;
   }
 }
@@ -323,6 +366,11 @@ void object_debug_print(object* p_object) {
   case OBJ_ARRAY: {
     object_array* arr = (object_array*)p_object;
     printf("<array %p l: %zu>", (void*)p_object, arr->array.count);
+    break;
+  }
+  case OBJ_MAP: {
+    object_map* map = (object_map*)p_object;
+    printf("<map %p l: %zu>", (void*)p_object, map->map.count);
     break;
   }
   }
