@@ -1361,7 +1361,7 @@ static lvalue resolve_lvalue(compiler* p_compiler, ast_expression* p_lvalue_expr
       break;
     }
     ASSERT_MSG(sub.base.kind == LOCATION_KIND_REGISTER, "subscript set requires register base.");
-    ASSERT_MSG((sub.base.underlying.flags & REGISTER_FLAG_NONE) == 0, "subscript set requires staging base.");
+    ASSERT_MSG(sub.base.underlying.flags == REGISTER_FLAG_NONE, "subscript set requires staging base.");
     return (lvalue){LVALUE_SUBSCRIPT, .loc.subscript = sub};
   }
   case AST_ACCESS_EXPRESSION: {
@@ -1370,7 +1370,7 @@ static lvalue resolve_lvalue(compiler* p_compiler, ast_expression* p_lvalue_expr
       break;
     }
     ASSERT_MSG(acc.receiver.kind == LOCATION_KIND_REGISTER, "access set requires register base.");
-    ASSERT_MSG((acc.receiver.underlying.flags & REGISTER_FLAG_NONE) == 0, "access set requires staging base.");
+    ASSERT_MSG(acc.receiver.underlying.flags == REGISTER_FLAG_NONE, "access set requires staging base.");
     return (lvalue){LVALUE_FIELD, .loc.access = acc};
   }
   default:
