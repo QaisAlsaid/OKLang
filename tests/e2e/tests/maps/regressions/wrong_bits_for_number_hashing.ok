@@ -1,0 +1,4 @@
+let m = {1: "ok",  1.5: "lang"};
+
+print(m[1]); // expect: ok
+print(m[1.5]); // expect: lang
