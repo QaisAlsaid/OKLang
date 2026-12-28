@@ -33,7 +33,7 @@ inline static uint64_t normalize_num_bits(value p_value) {
   if (n.d == 0.0) {
     n.d = 0.0;
   }
-  return n.d;
+  return n.b;
 }
 
 hash_t value_hash(value p_value) {

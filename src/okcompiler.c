@@ -833,7 +833,7 @@ static bool compile_expression(compiler* p_compiler,
 static bool materialize_value(compiler* p_compiler, _register p_dest, location p_value, ast_node* p_author) {
   opcode op;
   opcode op_long;
-  switch (p_value.flags) {
+  switch (p_value.kind) {
   case LOCATION_KIND_REGISTER:
     op = OP_MOVE;
     op_long = OP_MOVE_LONG;
@@ -854,13 +854,14 @@ static bool materialize_value(compiler* p_compiler, _register p_dest, location p
     CRASH_MSG(false, "unimplemented rhs location.");
     break;
   }
-  if (p_dest.index > aprime_MAX || p_value.index > bprime_MAX) {
-    if (!emit_word2(p_compiler, encode_OPPABCQ(op_long, false, p_dest.index, p_value.index, 0, 0), p_author)) {
+  if (p_dest.index > aprime_MAX || p_value.underlying.index > bprime_MAX) {
+    if (!emit_word2(
+            p_compiler, encode_OPPABCQ(op_long, false, p_dest.index, p_value.underlying.index, 0, 0), p_author)) {
       report_oom(p_compiler, p_author);
       return false;
     }
   } else {
-    if (!emit_word(p_compiler, encode_oppabprime(op, false, p_dest.index, p_value.index), p_author)) {
+    if (!emit_word(p_compiler, encode_oppabprime(op, false, p_dest.index, p_value.underlying.index), p_author)) {
       report_oom(p_compiler, p_author);
       return false;
     }
@@ -874,34 +875,30 @@ static bool write_local(compiler* p_compiler, _register p_local, expression_resu
 }
 
 static bool materialize_into(compiler* p_compiler, location* p_location, _register p_dest, ast_node* p_author) {
-  if (p_location->flags == LOCATION_KIND_REGISTER && p_location->index == p_dest.index) {
+  if (p_location->kind == LOCATION_KIND_REGISTER && p_location->underlying.index == p_dest.index) {
     return true;
   }
   if (!materialize_value(p_compiler, p_dest, *p_location, p_author)) {
     return false;
   }
-  p_location->index = p_dest.index;
-  p_location->flags = LOCATION_KIND_REGISTER;
-  p_location->errors = LOCATION_OK;
+  *p_location = (location){p_dest, LOCATION_KIND_REGISTER, LOCATION_OK};
   return true;
 }
 
 static bool
 materialize_into_if_not_register(compiler* p_compiler, location* p_location, _register p_dest, ast_node* p_author) {
-  if (p_location->flags == LOCATION_KIND_REGISTER) {
+  if (p_location->kind == LOCATION_KIND_REGISTER) {
     return true;
   }
   if (!materialize_value(p_compiler, p_dest, *p_location, p_author)) {
     return false;
   }
-  p_location->index = p_dest.index;
-  p_location->flags = LOCATION_KIND_REGISTER;
-  p_location->errors = LOCATION_OK;
+  *p_location = (location){p_dest, LOCATION_KIND_REGISTER, LOCATION_OK};
   return true;
 }
 
 static bool materialize_if_not_register(compiler* p_compiler, location* p_location, ast_node* p_author) {
-  if (p_location->flags == LOCATION_KIND_REGISTER) {
+  if (p_location->kind == LOCATION_KIND_REGISTER) {
     return true;
   }
   _register temp;
@@ -912,16 +909,14 @@ static bool materialize_if_not_register(compiler* p_compiler, location* p_locati
   if (!materialize_value(p_compiler, temp, *p_location, p_author)) {
     return false;
   }
-  p_location->index = temp.index;
-  p_location->flags = LOCATION_KIND_REGISTER;
-  p_location->errors = LOCATION_OK;
+  *p_location = (location){temp, LOCATION_KIND_REGISTER, LOCATION_OK};
   return true;
 }
 
 static bool materialize_into_if_not_common(
     compiler* p_compiler, bool* p_is_constant, location* p_location, _register p_dest, ast_node* p_author) {
   *p_is_constant = false;
-  switch (p_location->flags) {
+  switch (p_location->kind) {
   case LOCATION_KIND_CONSTANT:
     *p_is_constant = true;
     break;
@@ -931,9 +926,7 @@ static bool materialize_into_if_not_common(
     if (!materialize_value(p_compiler, p_dest, *p_location, p_author)) {
       return false;
     }
-    p_location->index = p_dest.index;
-    p_location->flags = LOCATION_KIND_REGISTER;
-    p_location->errors = LOCATION_OK;
+    *p_location = (location){p_dest, LOCATION_KIND_REGISTER, LOCATION_OK};
     break;
   }
   }
@@ -943,7 +936,7 @@ static bool materialize_into_if_not_common(
 static bool
 materialize_if_not_common(compiler* p_compiler, bool* p_is_constant, location* p_location, ast_node* p_author) {
   *p_is_constant = false;
-  switch (p_location->flags) {
+  switch (p_location->kind) {
   case LOCATION_KIND_CONSTANT:
     *p_is_constant = true;
     break;
@@ -958,9 +951,7 @@ materialize_if_not_common(compiler* p_compiler, bool* p_is_constant, location* p
     if (!materialize_value(p_compiler, temp, *p_location, p_author)) {
       return false;
     }
-    p_location->index = temp.index;
-    p_location->flags = LOCATION_KIND_REGISTER;
-    p_location->errors = LOCATION_OK;
+    *p_location = (location){temp, LOCATION_KIND_REGISTER, LOCATION_OK};
     break;
   }
   }
@@ -974,16 +965,17 @@ static bool write_global(compiler* p_compiler, global_id p_global, expression_re
   if (!materialize_if_not_common(p_compiler, &is_constant, &p_value.value, p_author)) {
     return false;
   }
-  if (p_global.index > aprime_MAX || p_value.value.index > bprime_MAX) {
+  if (p_global.index > aprime_MAX || p_value.value.underlying.index > bprime_MAX) {
     if (!emit_word2(p_compiler,
-                    encode_OPPABCQ(OP_STORE_GLOBAL_LONG, is_constant, glob.index, p_value.value.index, 0, 0),
+                    encode_OPPABCQ(OP_STORE_GLOBAL_LONG, is_constant, glob.index, p_value.value.underlying.index, 0, 0),
                     p_author)) {
       report_oom(p_compiler, p_author);
       return false;
     }
   } else {
-    if (!emit_word(
-            p_compiler, encode_oppabprime(OP_STORE_GLOBAL, is_constant, glob.index, p_value.value.index), p_author)) {
+    if (!emit_word(p_compiler,
+                   encode_oppabprime(OP_STORE_GLOBAL, is_constant, glob.index, p_value.value.underlying.index),
+                   p_author)) {
       report_oom(p_compiler, p_author);
       return false;
     }
@@ -997,16 +989,17 @@ static bool write_upvalue(compiler* p_compiler, upvalue p_upvalue, expression_re
   if (!materialize_if_not_common(p_compiler, &is_constant, &p_value.value, p_author)) {
     return false;
   }
-  if (p_upvalue.index > aprime_MAX || p_value.value.index > bprime_MAX) {
-    if (!emit_word2(p_compiler,
-                    encode_OPPABCQ(OP_STORE_UPVALUE_LONG, is_constant, p_upvalue.index, p_value.value.index, 0, 0),
-                    p_author)) {
+  if (p_upvalue.index > aprime_MAX || p_value.value.underlying.index > bprime_MAX) {
+    if (!emit_word2(
+            p_compiler,
+            encode_OPPABCQ(OP_STORE_UPVALUE_LONG, is_constant, p_upvalue.index, p_value.value.underlying.index, 0, 0),
+            p_author)) {
       report_oom(p_compiler, p_author);
       return false;
     }
   } else {
     if (!emit_word(p_compiler,
-                   encode_oppabprime(OP_STORE_UPVALUE, is_constant, p_upvalue.index, p_value.value.index),
+                   encode_oppabprime(OP_STORE_UPVALUE, is_constant, p_upvalue.index, p_value.value.underlying.index),
                    p_author)) {
       report_oom(p_compiler, p_author);
       return false;
@@ -1038,16 +1031,16 @@ static global add_global(compiler* p_compiler, variable_declaration p_declaratio
 
 static bool define_local(compiler* p_compiler, location p_local, expression_result p_value, ast_node* p_author) {
   compile_context* ctx = current_context(p_compiler);
-  _register* local = &ctx->register_allocator.registers.data[p_local.index];
+  _register* local = &ctx->register_allocator.registers.data[p_local.underlying.index];
   local->flags &= ~REGISTER_FLAG_UNINITIALIZED;
-  if (p_value.value.flags == LOCATION_KIND_REGISTER && p_value.value.index == local->index) {
+  if (p_value.value.underlying.flags == LOCATION_KIND_REGISTER && p_value.value.underlying.index == local->index) {
     return true;
   }
   return write_local(p_compiler, *local, p_value, p_author);
 }
 
 static bool define_global(compiler* p_compiler, location p_global, expression_result p_value, ast_node* p_author) {
-  return write_global(p_compiler, (global){p_global.index, GLOBAL_FLAG_NONE, GLOBAL_OK}, p_value, p_author);
+  return write_global(p_compiler, (global){p_global.underlying.index, GLOBAL_FLAG_NONE, GLOBAL_OK}, p_value, p_author);
 }
 
 static _register* resolve_local(compile_context* p_context, ok_string_view p_identifier, scope** p_owning) {
@@ -1073,23 +1066,23 @@ static _register* resolve_local(compile_context* p_context, ok_string_view p_ide
 static location declare_variable(compiler* p_compiler, const variable_declaration p_declration, ast_node* p_node) {
   if ((p_declration.flags & VARIABLE_DECLARATION_FLAGS_GLOBAL) == 0) {
     _register local = add_local(p_compiler, p_declration, p_node);
-    return (location){local.index, LOCATION_KIND_REGISTER, IS_REGISTER_VALID(local) ? LOCATION_OK : LOCATION_INVALID};
+    return (location){local, LOCATION_KIND_REGISTER, IS_REGISTER_VALID(local) ? LOCATION_OK : LOCATION_INVALID};
   }
   global glob = add_global(p_compiler, p_declration, p_node);
-  return (location){glob.index, LOCATION_KIND_GLOBAL, IS_GLOBAL_VALID(glob) ? LOCATION_OK : LOCATION_INVALID};
+  return (location){glob, LOCATION_KIND_GLOBAL, IS_GLOBAL_VALID(glob) ? LOCATION_OK : LOCATION_INVALID};
 }
 
 static bool define_variable(compiler* p_compiler, location p_variable, expression_result p_value, ast_node* p_author) {
-  if (p_variable.flags == LOCATION_KIND_REGISTER) {
+  if (p_variable.kind == LOCATION_KIND_REGISTER) {
     return define_local(p_compiler, p_variable, p_value, p_author);
   }
-  ASSERT(p_variable.flags == LOCATION_KIND_GLOBAL);
+  ASSERT(p_variable.kind == LOCATION_KIND_GLOBAL);
   return define_global(p_compiler, p_variable, p_value, p_author);
 }
 
 static bool register_for_location(compiler* p_compiler, location p_location, _register* p_dest) {
-  if (p_location.flags == LOCATION_KIND_REGISTER) {
-    *p_dest = (_register){p_location.index, REGISTER_FLAG_NONE, REGISTER_OK};
+  if (p_location.kind == LOCATION_KIND_REGISTER) {
+    *p_dest = (_register){p_location.underlying.index, REGISTER_FLAG_NONE, REGISTER_OK};
     return true;
   }
   return register_allocator_allocate_temp(&current_context(p_compiler)->register_allocator, p_dest);
@@ -1107,7 +1100,7 @@ static bool compile_let_declration(compiler* p_compiler, ast_let_declaration* p_
       .identifier = name,
       .flags = variable_declaration_flags_from_modifiers(p_let->declaration.modifiers, p_let->binding->modifiers)};
   location variable = declare_variable(p_compiler, vardecl, (ast_node*)p_let);
-  if (variable.errors != LOCATION_OK) {
+  if (variable.error != LOCATION_OK) {
     return false;
   }
   expression_result value;
@@ -1128,7 +1121,7 @@ static bool compile_function_declaration(compiler* p_compiler, ast_function_decl
       .identifier = name,
       .flags = variable_declaration_flags_from_modifiers(p_fu->declaration.modifiers, p_fu->binding->modifiers)};
   location variable = declare_variable(p_compiler, vardecl, (ast_node*)p_fu);
-  if (variable.errors != LOCATION_OK) {
+  if (variable.error != LOCATION_OK) {
     return false;
   }
   expression_result value;
@@ -1154,7 +1147,7 @@ static bool compile_expression_statement(compiler* p_compiler, ast_expression_st
 
 static bool
 store_global(compiler* p_compiler, location p_global_location, expression_result p_value, ast_node* p_author) {
-  const global_id glob = p_compiler->globals_store->global_descriptors.data[p_global_location.index];
+  const global_id glob = p_compiler->globals_store->global_descriptors.data[p_global_location.underlying.index];
   if ((glob.flags & GLOBAL_FLAG_MUTABLE) == 0) {
     // TODO abstract
     error_at_noted(p_compiler,
@@ -1169,7 +1162,7 @@ store_global(compiler* p_compiler, location p_global_location, expression_result
 
 static bool
 store_local(compiler* p_compiler, location p_local_location, expression_result p_value, ast_node* p_author) {
-  _register local = current_context(p_compiler)->register_allocator.registers.data[p_local_location.index];
+  _register local = current_context(p_compiler)->register_allocator.registers.data[p_local_location.underlying.index];
   if ((local.flags & REGISTER_FLAG_MUTABLE) == 0) {
     error_at_noted(p_compiler,
                    p_author,
@@ -1245,7 +1238,7 @@ resolve_upvalue(compiler* p_compiler, uint32_t p_context_index, ok_string_view p
 }
 
 static bool store_upvalue(compiler* p_compiler, location p_upvalue, expression_result p_value, ast_node* p_author) {
-  upvalue up = current_context(p_compiler)->upvalues.data[p_upvalue.index];
+  upvalue up = current_context(p_compiler)->upvalues.data[p_upvalue.underlying.index];
   if ((up.flags & UPVALUE_FLAG_MUTABLE) == 0) {
     error_at_noted(p_compiler,
                    p_author,
@@ -1254,26 +1247,28 @@ static bool store_upvalue(compiler* p_compiler, location p_upvalue, expression_r
                    ok_create_string_view("did you forget to declare it 'mut'?", OK_STRING_VIEW_CALCULATE_LENGTH, true));
     return false;
   }
-  return write_upvalue(
-      p_compiler, (upvalue){.index = p_upvalue.index, .flags = up.flags, .errors = UPVALUE_OK}, p_value, p_author);
+  return write_upvalue(p_compiler,
+                       (upvalue){.index = p_upvalue.underlying.index, .flags = up.flags, .errors = UPVALUE_OK},
+                       p_value,
+                       p_author);
 }
 
 static location resolve_variable(compiler* p_compiler, const ok_string_view p_identifier, ast_node* p_author) {
   allocators* alloc = p_compiler->alloc;
-  location invalid = {0, LOCATION_KIND_INVALID, LOCATION_INVALID};
+  location invalid = {{0}, LOCATION_KIND_INVALID, LOCATION_INVALID};
   {
     scope* scp;
     _register* local = resolve_local(current_context(p_compiler), p_identifier, &scp);
 
     if (local != NULL) {
-      return (location){local->index, LOCATION_KIND_REGISTER, LOCATION_OK};
+      return (location){*local, LOCATION_KIND_REGISTER, LOCATION_OK};
     }
   }
 
   {
     upvalue up = resolve_upvalue(p_compiler, 0, p_identifier, p_author);
     if (up.errors == UPVALUE_OK) {
-      return (location){up.index, LOCATION_KIND_UPVALUE, LOCATION_OK};
+      return (location){up, LOCATION_KIND_UPVALUE, LOCATION_OK};
     }
     if (up.errors != UPVALUE_UNDEFINED) {
       return invalid;
@@ -1283,7 +1278,7 @@ static location resolve_variable(compiler* p_compiler, const ok_string_view p_id
   {
     const global glob = globals_store_get(p_compiler->globals_store, p_identifier);
     if (IS_GLOBAL_VALID(glob)) {
-      return (location){glob.index, LOCATION_KIND_GLOBAL, LOCATION_OK};
+      return (location){glob, LOCATION_KIND_GLOBAL, LOCATION_OK};
     }
   }
   string message =
@@ -1320,7 +1315,31 @@ static subscript resolve_subscript(compiler* p_compiler, ast_subscript_expressio
   }
   return (subscript){subscriptable_result.value, index_result.value};
 fail:
-  return (subscript){.base.errors = LOCATION_INVALID};
+  return (subscript){.base.error = LOCATION_INVALID};
+}
+
+static access resolve_access(compiler* p_compiler, ast_access_expression* p_access) {
+  compile_context* context = current_context(p_compiler);
+  _register receiver;
+  expression_result receiver_result;
+  if (!register_allocator_allocate_temp(&context->register_allocator, &receiver)) {
+    report_oom(p_compiler, (ast_node*)p_access);
+    goto fail;
+  }
+  if (!compile_expression(p_compiler, p_access->target, receiver, 1, &receiver_result)) {
+    goto fail;
+  }
+  if (!materialize_into(p_compiler, &receiver_result.value, receiver, (ast_node*)p_access)) {
+    goto fail;
+  }
+  ok_string_view property = ast_identifier_expression_get_value(p_access->property);
+  identifier ident = ensure_identifier(p_compiler, property, (ast_node*)p_access);
+  if (!IS_IDENTIFIER_VALID(ident)) {
+    goto fail;
+  }
+  return (access){receiver_result.value, ident};
+fail:
+  return (access){.receiver.error = LOCATION_INVALID};
 }
 
 static lvalue resolve_lvalue(compiler* p_compiler, ast_expression* p_lvalue_expr) {
@@ -1328,17 +1347,28 @@ static lvalue resolve_lvalue(compiler* p_compiler, ast_expression* p_lvalue_expr
   case AST_IDENTIFIER_EXPRESSION: {
     ast_identifier_expression* ident = (ast_identifier_expression*)p_lvalue_expr;
     location var = resolve_variable(p_compiler, ast_identifier_expression_get_value(ident), (ast_node*)p_lvalue_expr);
-    if (var.errors != LOCATION_OK) {
+    if (var.error != LOCATION_OK) {
       break;
     }
     return (lvalue){LVALUE_VARIABLE, {var}};
   }
   case AST_SUBSCRIPT_EXPRESSION: {
     subscript sub = resolve_subscript(p_compiler, (ast_subscript_expression*)p_lvalue_expr);
-    if (sub.base.errors != LOCATION_OK) {
+    if (sub.base.error != LOCATION_OK) {
       break;
     }
+    ASSERT_MSG(sub.base.kind == LOCATION_KIND_REGISTER, "subscript set requires register base.");
+    ASSERT_MSG((sub.base.underlying.flags & REGISTER_FLAG_NONE) == 0, "subscript set requires staging base.");
     return (lvalue){LVALUE_SUBSCRIPT, .loc.subscript = sub};
+  }
+  case AST_ACCESS_EXPRESSION: {
+    access acc = resolve_access(p_compiler, (ast_access_expression*)p_lvalue_expr);
+    if (acc.receiver.error != LOCATION_OK) {
+      break;
+    }
+    ASSERT_MSG((acc.receiver.kind == LOCATION_KIND_REGISTER) == 0, "access set requires register base.");
+    ASSERT_MSG((acc.receiver.underlying.flags & REGISTER_FLAG_NONE) == 0, "access set requires staging base.");
+    return (lvalue){LVALUE_FIELD, .loc.access = acc};
   }
   default:
     error_at(p_compiler,
@@ -1349,7 +1379,7 @@ static lvalue resolve_lvalue(compiler* p_compiler, ast_expression* p_lvalue_expr
 }
 
 static bool store_variable(compiler* p_compiler, location p_variable, expression_result p_value, ast_node* p_author) {
-  switch (p_variable.flags) {
+  switch (p_variable.kind) {
   case LOCATION_KIND_REGISTER:
     return store_local(p_compiler, p_variable, p_value, p_author);
   case LOCATION_KIND_UPVALUE:
@@ -1357,7 +1387,7 @@ static bool store_variable(compiler* p_compiler, location p_variable, expression
   case LOCATION_KIND_GLOBAL:
     return store_global(p_compiler, p_variable, p_value, p_author);
   default:
-    CRASH_MSG(false, "invalid variable location.");
+    ASSERT_MSG(false, "invalid variable location.");
   }
   return false;
 }
@@ -1374,7 +1404,8 @@ store_subscript(compiler* p_compiler, subscript p_subscript, expression_result p
       !materialize_if_not_common(p_compiler, &is_rhs_constant, &p_value.value, p_author)) {
     return false;
   }
-  bool is_long = p_subscript.base.index > a_MAX || p_subscript.index.index > b_MAX || p_value.value.index > c_MAX;
+  const bool is_long = p_subscript.base.underlying.index > a_MAX || p_subscript.index.underlying.index > b_MAX ||
+                       p_value.value.underlying.index > c_MAX;
 
   if (is_long) {
     goto emit_long;
@@ -1382,15 +1413,18 @@ store_subscript(compiler* p_compiler, subscript p_subscript, expression_result p
     if (!materialize_if_not_register(p_compiler, &p_value.value, p_author)) {
       return false;
     }
-    if (p_value.value.index > c_MAX) {
+    if (p_value.value.underlying.index > c_MAX) {
       goto emit_long;
     }
   }
-  if (!emit_word(
-          p_compiler,
-          encode_oppabc(
-              OP_INDEX_SET, is_index_constant, p_subscript.base.index, p_subscript.index.index, p_value.value.index),
-          p_author)) {
+  if (!emit_word(p_compiler,
+                 encode_oppabc(OP_INDEX_SET,
+                               is_index_constant,
+                               p_subscript.base.underlying.index,
+                               p_subscript.index.underlying.index,
+                               p_value.value.underlying.index),
+                 p_author)) {
+    report_oom(p_compiler, p_author);
     return false;
   }
   return true;
@@ -1398,12 +1432,53 @@ emit_long:
   if (!emit_word2(p_compiler,
                   encode_OPPABCQ(OP_INDEX_SET,
                                  is_index_constant,
-                                 p_subscript.base.index,
-                                 p_subscript.index.index,
-                                 p_value.value.index,
+                                 p_subscript.base.underlying.index,
+                                 p_subscript.index.underlying.index,
+                                 p_value.value.underlying.index,
                                  is_rhs_constant),
                   p_author)) {
+    report_oom(p_compiler, p_author);
     return false;
+  }
+  return true;
+}
+
+static bool store_access(compiler* p_compiler, access p_access, expression_result p_value, ast_node* p_author) {
+  // OP_ACCESS_SET,         // w:    (p, a, b, c)    -> RESOLVE_FIELD_STRICTLY(r[a], i[c]) = p ? k[b] : r[b]
+
+  bool is_rhs_constant = false;
+
+  if (!materialize_if_not_register(p_compiler, &p_access.receiver, p_author)) {
+    return false;
+  }
+  if (!materialize_if_not_common(p_compiler, &is_rhs_constant, &p_value.value, p_author)) {
+    return false;
+  }
+  const bool is_long = p_access.receiver.underlying.index > a_MAX || p_value.value.underlying.index > c_MAX ||
+                       p_access.property.index > c_MAX;
+  if (is_long) {
+    if (!emit_word2(p_compiler,
+                    encode_OPPABCQ(OP_ACCESS_SET_LONG,
+                                   is_rhs_constant,
+                                   p_access.receiver.underlying.index,
+                                   p_value.value.underlying.index,
+                                   p_access.property.index,
+                                   0),
+                    p_author)) {
+      report_oom(p_compiler, p_author);
+      return false;
+    }
+  } else {
+    if (!emit_word(p_compiler,
+                   encode_oppabc(OP_ACCESS_SET_LONG,
+                                 is_rhs_constant,
+                                 p_access.receiver.underlying.index,
+                                 p_value.value.underlying.index,
+                                 p_access.property.index),
+                   p_author)) {
+      report_oom(p_compiler, p_author);
+      return false;
+    }
   }
   return true;
 }
@@ -1419,6 +1494,9 @@ static bool store_lvalue(compiler* p_compiler, lvalue p_lvalue, expression_resul
   }
   case LVALUE_SUBSCRIPT: {
     return store_subscript(p_compiler, p_lvalue.loc.subscript, p_value, p_author);
+  }
+  case LVALUE_FIELD: {
+    return store_access(p_compiler, p_lvalue.loc.access, p_value, p_author);
   }
   default:
     CRASH_MSG(false, "unimplemented lvalue.");
@@ -1439,7 +1517,7 @@ static bool compile_identifier(compiler* p_compiler,
 
   ok_string_view ident_str = ast_identifier_expression_get_value(p_identifier);
   location loc = resolve_variable(p_compiler, ident_str, (ast_node*)p_identifier);
-  if (loc.errors != LOCATION_OK) {
+  if (loc.error != LOCATION_OK) {
     return false;
   }
   p_out->type = EXPRESSION_VALUE | EXPRESSION_LVALUE;
@@ -1468,7 +1546,7 @@ bool compile_print_statement(compiler* p_compiler, ast_print_statement* p_print)
     if (!materialize_if_not_common(p_compiler, &is_constant, &result.value, (ast_node*)p_print)) {
       return false;
     }
-    if (!emit_word(p_compiler, encode_oppA(OP_PRINT, is_constant, result.value.index), (ast_node*)p_print)) {
+    if (!emit_word(p_compiler, encode_oppA(OP_PRINT, is_constant, result.value.underlying.index), (ast_node*)p_print)) {
       return false;
     }
     return true;
@@ -1604,7 +1682,6 @@ static bool patch_jump_if_set(compiler* p_compiler,
   const opcode op = op_of(words[0]);
   const bool p = p_of(words[0]);
   const uint16_t B = B_of(joined);
-  // const uint16_t C = C_of(joined);
   const bool q = q_of(joined);
   word2 patched = encode_OPPABCQ(op, p, jmp, B, p_target.index, q);
   words[0] = (word)(patched & UINT64_C(0xffffffff));
@@ -1626,7 +1703,7 @@ bool compile_if_statement(compiler* p_compiler, ast_if_statement* p_if) {
     return false;
   }
   condition_register.errors = REGISTER_OK;
-  condition_register.index = condition.value.index;
+  condition_register.index = condition.value.underlying.index;
   condition_register.flags = REGISTER_FLAG_NONE; // for all that it matters this is a temp
 
   uint32_t cons_jump;
@@ -1703,7 +1780,7 @@ bool compile_while_statement(compiler* p_compiler, ast_while_statement* p_while)
   }
 
   condition_reg.errors = REGISTER_OK;
-  condition_reg.index = condition.value.index;
+  condition_reg.index = condition.value.underlying.index;
   condition_reg.flags = REGISTER_FLAG_NONE;
 
   uint32_t exit_jmp;
@@ -1772,7 +1849,7 @@ bool compile_for_statement(compiler* p_compiler, ast_for_statement* p_for) {
     }
 
     condition_reg.errors = REGISTER_OK;
-    condition_reg.index = condition.value.index;
+    condition_reg.index = condition.value.underlying.index;
     condition_reg.flags = REGISTER_FLAG_NONE;
 
     if (!emit_incomplete_jump_if(p_compiler, false, condition_reg, &exit_jump, (ast_node*)p_for->condition)) {
@@ -1874,7 +1951,7 @@ static bool compile_return_statement(compiler* p_compiler, ast_return_statement*
     return false;
   }
 
-  return emit_word(p_compiler, encode_oppA(OP_RETURN_1, false, returned.value.index), (ast_node*)p_return);
+  return emit_word(p_compiler, encode_oppA(OP_RETURN_1, false, returned.value.underlying.index), (ast_node*)p_return);
 }
 
 static bool compile_number_expression(compiler* p_compiler,
@@ -1903,7 +1980,7 @@ static bool compile_number_expression(compiler* p_compiler,
   }
 
   p_out->type = EXPRESSION_VALUE;
-  p_out->value = (location){con.index, LOCATION_KIND_CONSTANT, LOCATION_OK};
+  p_out->value = (location){con, LOCATION_KIND_CONSTANT, LOCATION_OK};
   p_out->lvalue = (lvalue){.kind = LVALUE_INVALID};
   p_out->count = 1;
   return true;
@@ -1932,7 +2009,7 @@ static bool compile_string_expression(compiler* p_compiler,
   }
 
   p_out->type = EXPRESSION_VALUE;
-  p_out->value = (location){con.index, LOCATION_KIND_CONSTANT, LOCATION_OK};
+  p_out->value = (location){con, LOCATION_KIND_CONSTANT, LOCATION_OK};
   p_out->lvalue = (lvalue){.kind = LVALUE_INVALID};
   p_out->count = 1;
   return true;
@@ -1968,23 +2045,24 @@ static bool compile_prefix_unary_expression(compiler* p_compiler,
   default:
     CRASH_MSG(false, "unimplemented prefix operator.");
   }
-  if (p_dest.index > aprime_MAX || rhs.value.index > bprime_MAX) {
+  if (p_dest.index > aprime_MAX || rhs.value.underlying.index > bprime_MAX) {
     if (!emit_word2(p_compiler,
-                    encode_OPPABCQ(op_long, is_constant, p_dest.index, rhs.value.index, 0, 0),
+                    encode_OPPABCQ(op_long, is_constant, p_dest.index, rhs.value.underlying.index, 0, 0),
                     (ast_node*)p_expression)) {
       report_oom(p_compiler, (ast_node*)p_expression);
       return false;
     }
   } else {
-    if (!emit_word(
-            p_compiler, encode_oppabprime(op, is_constant, p_dest.index, rhs.value.index), (ast_node*)p_expression)) {
+    if (!emit_word(p_compiler,
+                   encode_oppabprime(op, is_constant, p_dest.index, rhs.value.underlying.index),
+                   (ast_node*)p_expression)) {
       return false;
     }
   }
 
   p_out->type = EXPRESSION_VALUE;
-  p_out->value = (location){p_dest.index, LOCATION_KIND_REGISTER, LOCATION_OK};
-  p_out->lvalue = (lvalue){LVALUE_VARIABLE, {(location){0, LOCATION_KIND_INVALID, LOCATION_OK}}};
+  p_out->value = (location){p_dest, LOCATION_KIND_REGISTER, LOCATION_OK};
+  p_out->lvalue = (lvalue){LVALUE_VARIABLE, {(location){{0}, LOCATION_KIND_INVALID, LOCATION_OK}}};
   p_out->count = 1;
   return true;
 }
@@ -2002,7 +2080,7 @@ static bool compile_logical_operator(compiler* p_compiler,
   if (!materialize_into_if_not_register(p_compiler, &lhs.value, p_dest, (ast_node*)p_logical)) {
     return false;
   }
-  _register condition = {.index = lhs.value.index, .flags = REGISTER_FLAG_NONE, .errors = REGISTER_OK};
+  _register condition = {.index = lhs.value.underlying.index, .flags = REGISTER_FLAG_NONE, .errors = REGISTER_OK};
 
   uint32_t jmp;
   if (!emit_incomplete_jump_if_set(
@@ -2018,7 +2096,7 @@ static bool compile_logical_operator(compiler* p_compiler,
   }
 
   p_result->type = EXPRESSION_VALUE;
-  p_result->value = (location){p_dest.index, LOCATION_KIND_REGISTER, LOCATION_OK};
+  p_result->value = (location){p_dest, LOCATION_KIND_REGISTER, LOCATION_OK};
   p_result->lvalue = (lvalue){.kind = LVALUE_INVALID};
   p_result->count = 1;
   return patch_jump_if_set(p_compiler, false, jmp, current_chunk(p_compiler)->code.count, p_dest, (ast_node*)p_logical);
@@ -2033,18 +2111,23 @@ static bool emit_binop(compiler* p_compiler,
                        bool p_is_lhs_constant,
                        bool p_is_rhs_constant,
                        ast_node* p_author) {
-  bool is_long = p_result.index > a_MAX || p_lhs.index > b_MAX || p_rhs.index > c_MAX;
+  bool is_long = p_result.index > a_MAX || p_lhs.underlying.index > b_MAX || p_rhs.underlying.index > c_MAX;
   if (is_long) {
-    if (!emit_word2(
-            p_compiler,
-            encode_OPPABCQ(p_long_op, p_is_rhs_constant, p_result.index, p_lhs.index, p_rhs.index, p_is_lhs_constant),
-            p_author)) {
+    if (!emit_word2(p_compiler,
+                    encode_OPPABCQ(p_long_op,
+                                   p_is_rhs_constant,
+                                   p_result.index,
+                                   p_lhs.underlying.index,
+                                   p_rhs.underlying.index,
+                                   p_is_lhs_constant),
+                    p_author)) {
       report_oom(p_compiler, p_author);
       return false;
     }
-  } else if (!emit_word(p_compiler,
-                        encode_oppabc(p_op, p_is_rhs_constant, p_result.index, p_lhs.index, p_rhs.index),
-                        p_author)) {
+  } else if (!emit_word(
+                 p_compiler,
+                 encode_oppabc(p_op, p_is_rhs_constant, p_result.index, p_lhs.underlying.index, p_rhs.underlying.index),
+                 p_author)) {
     report_oom(p_compiler, p_author);
     return false;
   }
@@ -2073,7 +2156,7 @@ static bool compile_binary_value_operator(compiler* p_compiler,
     return false;
   }
 
-  bool is_long = p_dest.index > a_MAX || lhs.value.index > b_MAX || rhs.value.index > c_MAX;
+  bool is_long = p_dest.index > a_MAX || lhs.value.underlying.index > b_MAX || rhs.value.underlying.index > c_MAX;
   bool is_lhs_constant = false;
   bool is_rhs_constant = false;
 
@@ -2225,7 +2308,7 @@ static bool compile_binary_value_operator(compiler* p_compiler,
     CRASH_MSG(false, "unimplemented binary value operator.");
   }
   p_result->type = EXPRESSION_VALUE;
-  p_result->value = (location){p_dest.index, LOCATION_KIND_REGISTER, LOCATION_OK};
+  p_result->value = (location){p_dest, LOCATION_KIND_REGISTER, LOCATION_OK};
   p_result->lvalue = (lvalue){.kind = LVALUE_INVALID};
 
   p_result->count = 1;
@@ -2261,7 +2344,8 @@ static bool compile_assign_expression(compiler* p_compiler,
   }
 
   _register rhs_dest = p_dest;
-  if (lv.kind == LVALUE_SUBSCRIPT) {
+  if (lv.kind == LVALUE_SUBSCRIPT || lv.kind == LVALUE_FIELD) {
+    // if call it would null fill and eat us
     if (!register_allocator_allocate_temp(&current_context(p_compiler)->register_allocator, &rhs_dest)) {
       report_oom(p_compiler, (ast_node*)p_assign);
       return false;
@@ -2377,7 +2461,7 @@ bool compile_call_expression(compiler* p_compiler,
       return false;
     }
   }
-  p_out->value = (location){call_base.index, LOCATION_KIND_REGISTER, LOCATION_OK};
+  p_out->value = (location){call_base, LOCATION_KIND_REGISTER, LOCATION_OK};
   p_out->lvalue = (lvalue){.kind = LVALUE_INVALID};
   p_out->count = 1;
   p_out->type = EXPRESSION_VALUE;
@@ -2411,7 +2495,7 @@ static bool compile_array_expression(compiler* p_compiler,
       return false;
     }
   }
-  p_out->value = (location){p_dest.index, LOCATION_KIND_REGISTER, LOCATION_OK};
+  p_out->value = (location){p_dest, LOCATION_KIND_REGISTER, LOCATION_OK};
   p_out->lvalue = (lvalue){.kind = LVALUE_INVALID};
   p_out->count = 1;
   p_out->type = EXPRESSION_VALUE;
@@ -2496,7 +2580,7 @@ static bool compile_map_expression(compiler* p_compiler,
       return false;
     }
   }
-  p_out->value = (location){p_dest.index, LOCATION_KIND_REGISTER, LOCATION_OK};
+  p_out->value = (location){p_dest, LOCATION_KIND_REGISTER, LOCATION_OK};
   p_out->lvalue = (lvalue){.kind = LVALUE_INVALID};
   p_out->count = 1;
   p_out->type = EXPRESSION_VALUE;
@@ -2510,34 +2594,39 @@ static bool compile_subscript_expression(compiler* p_compiler,
                                          expression_result* p_out) {
   ASSERT(p_requested_count <= 1);
   subscript sub = resolve_subscript(p_compiler, p_subscript);
-  if (sub.base.errors != LOCATION_OK) {
+  if (sub.base.error != LOCATION_OK) {
     return false;
   }
   bool is_index_constant = false;
   // TODO: check if this is needed
-  if (!materialize_into(p_compiler, &sub.base, p_dest, (ast_node*)p_subscript) ||
-      !materialize_if_not_common(p_compiler, &is_index_constant, &sub.index, (ast_node*)p_subscript)) {
+  if (!materialize_if_not_common(p_compiler, &is_index_constant, &sub.index, (ast_node*)p_subscript)) {
     return false;
   }
 
-  const bool is_long = p_dest.index > a_MAX || sub.base.index > b_MAX || sub.index.index > c_MAX;
+  const bool is_long = p_dest.index > a_MAX || sub.base.underlying.index > b_MAX || sub.index.underlying.index > c_MAX;
   if (is_long) {
-    if (!emit_word2(
-            p_compiler,
-            encode_OPPABCQ(OP_INDEX_GET_LONG, is_index_constant, p_dest.index, sub.base.index, sub.index.index, 0),
-            (ast_node*)p_subscript)) {
+    if (!emit_word2(p_compiler,
+                    encode_OPPABCQ(OP_INDEX_GET_LONG,
+                                   is_index_constant,
+                                   p_dest.index,
+                                   sub.base.underlying.index,
+                                   sub.index.underlying.index,
+                                   0),
+                    (ast_node*)p_subscript)) {
       return false;
     }
   } else {
-    if (!emit_word(p_compiler,
-                   encode_oppabc(OP_INDEX_GET, is_index_constant, p_dest.index, sub.base.index, sub.index.index),
-                   (ast_node*)p_subscript)) {
+    if (!emit_word(
+            p_compiler,
+            encode_oppabc(
+                OP_INDEX_GET, is_index_constant, p_dest.index, sub.base.underlying.index, sub.index.underlying.index),
+            (ast_node*)p_subscript)) {
       return false;
     }
   }
 
-  p_out->value = (location){p_dest.index, LOCATION_KIND_REGISTER, LOCATION_OK};
-  p_out->lvalue = (lvalue){LVALUE_INVALID, {0}};
+  p_out->value = (location){p_dest, LOCATION_KIND_REGISTER, LOCATION_OK};
+  p_out->lvalue = (lvalue){.kind = LVALUE_INVALID};
   p_out->count = 1;
   p_out->type = EXPRESSION_VALUE;
   return true;
@@ -2549,40 +2638,27 @@ static bool compile_access_expression(compiler* p_compiler,
                                       uint32_t p_requested_count,
                                       expression_result* p_out) {
   ASSERT(p_requested_count == 1);
-  compile_context* context = current_context(p_compiler);
-  _register target;
-  expression_result target_result;
-  if (!register_allocator_allocate_temp(&context->register_allocator, &target)) {
-    report_oom(p_compiler, (ast_node*)p_access);
+  access acc = resolve_access(p_compiler, p_access);
+  if (acc.receiver.error != LOCATION_OK) {
     return false;
   }
-  if (!compile_expression(p_compiler, p_access->target, target, 1, &target_result)) {
-    return false;
-  }
-  if (!materialize_into(p_compiler, &target_result.value, target, (ast_node*)p_access)) {
-    return false;
-  }
-  ok_string_view property = ast_identifier_expression_get_value(p_access->property);
-  identifier ident = ensure_identifier(p_compiler, property, (ast_node*)p_access);
-  if (!IS_IDENTIFIER_VALID(ident)) {
-    return false;
-  }
-  const bool is_long = p_dest.index > a_MAX || target.index > b_MAX || ident.index > c_MAX;
+  const bool is_long = p_dest.index > a_MAX || acc.receiver.underlying.index > b_MAX || acc.property.index > c_MAX;
   if (is_long) {
-    if (!emit_word2(p_compiler,
-                    encode_OPPABCQ(OP_ACCESS_GET_LONG, 0, p_dest.index, target.index, ident.index, 0),
-                    (ast_node*)p_access)) {
+    if (!emit_word2(
+            p_compiler,
+            encode_OPPABCQ(OP_ACCESS_GET_LONG, 0, p_dest.index, acc.receiver.underlying.index, acc.property.index, 0),
+            (ast_node*)p_access)) {
       return false;
     }
   } else {
     if (!emit_word(p_compiler,
-                   encode_oppabc(OP_ACCESS_GET, 0, p_dest.index, target.index, ident.index),
+                   encode_oppabc(OP_ACCESS_GET, 0, p_dest.index, acc.receiver.underlying.index, acc.property.index),
                    (ast_node*)p_access)) {
       return false;
     }
   }
-  p_out->value = (location){p_dest.index, LOCATION_KIND_REGISTER, LOCATION_OK};
-  p_out->lvalue = (lvalue){LVALUE_INVALID, {0}};
+  p_out->value = (location){p_dest, LOCATION_KIND_REGISTER, LOCATION_OK};
+  p_out->lvalue = (lvalue){.kind = LVALUE_INVALID};
   p_out->count = 1;
   p_out->type = EXPRESSION_VALUE;
   return true;
@@ -2604,49 +2680,35 @@ static bool compile_invoke_expression(compiler* p_compiler,
       return false;
     }
   }
-  _register receiver;
-  if (!register_allocator_allocate_temp(regalloc, &receiver)) {
-    report_oom(p_compiler, (ast_node*)p_invoke);
+  access acc = resolve_access(p_compiler, p_invoke->access);
+  if (acc.receiver.error != LOCATION_OK) {
     return false;
   }
-  ASSERT(receiver.index == regalloc->temp_top - 1);
-
-  ok_string_view property = ast_identifier_expression_get_value(p_invoke->access->property);
-  identifier ident = ensure_identifier(p_compiler, property, (ast_node*)p_invoke);
-  if (!IS_IDENTIFIER_VALID(ident)) {
-    return false;
-  }
-
-  expression_result invocable;
-  if (!compile_expression(p_compiler, p_invoke->access->target, receiver, 1, &invocable)) {
-    return false;
-  }
-  if (!materialize_into(p_compiler, &invocable.value, receiver, (ast_node*)p_invoke)) {
-    return false;
-  }
+  ASSERT(acc.receiver.underlying.index == regalloc->temp_top - 1);
 
   _register args;
   if (!compile_expressions_list(p_compiler, &p_invoke->arguments, A_MAX, &args, (ast_node*)p_invoke)) {
     return false;
   }
   const uint32_t argc = p_invoke->arguments.count;
-  const bool is_long = invoke_base.index > a_MAX || argc > b_MAX || ident.index > c_MAX;
+  const bool is_long = invoke_base.index > a_MAX || argc > b_MAX || acc.property.index > c_MAX;
 
   if (is_long) {
     if (!emit_word2(p_compiler,
-                    encode_OPPABCQ(OP_INVOKE_LONG, false, invoke_base.index, argc, ident.index, 0),
+                    encode_OPPABCQ(OP_INVOKE_LONG, false, invoke_base.index, argc, acc.property.index, 0),
                     (ast_node*)p_invoke)) {
       report_oom(p_compiler, (ast_node*)p_invoke);
       return false;
     }
   } else {
-    if (!emit_word(
-            p_compiler, encode_oppabc(OP_CALL, false, invoke_base.index, argc, ident.index), (ast_node*)p_invoke)) {
+    if (!emit_word(p_compiler,
+                   encode_oppabc(OP_CALL, false, invoke_base.index, argc, acc.property.index),
+                   (ast_node*)p_invoke)) {
       report_oom(p_compiler, (ast_node*)p_invoke);
       return false;
     }
   }
-  p_out->value = (location){invoke_base.index, LOCATION_KIND_REGISTER, LOCATION_OK};
+  p_out->value = (location){invoke_base, LOCATION_KIND_REGISTER, LOCATION_OK};
   p_out->lvalue = (lvalue){.kind = LVALUE_INVALID};
   p_out->count = 1;
   p_out->type = EXPRESSION_VALUE;
@@ -2686,7 +2748,7 @@ static bool compile_boolean_expression(compiler* p_compiler,
   p_out->count = 1;
   p_out->type = EXPRESSION_VALUE;
   p_out->lvalue = (lvalue){.kind = LVALUE_INVALID};
-  p_out->value = (location){p_dest.index, LOCATION_KIND_REGISTER, LOCATION_OK};
+  p_out->value = (location){p_dest, LOCATION_KIND_REGISTER, LOCATION_OK};
   return true;
 }
 
@@ -2706,7 +2768,7 @@ static bool compile_null_expression(compiler* p_compiler,
   p_out->count = p_requested_count;
   p_out->type = EXPRESSION_VALUE;
   p_out->lvalue = (lvalue){.kind = LVALUE_INVALID};
-  p_out->value = (location){p_dest.index, LOCATION_KIND_REGISTER, LOCATION_OK};
+  p_out->value = (location){p_dest, LOCATION_KIND_REGISTER, LOCATION_OK};
   return true;
 }
 
@@ -2762,7 +2824,7 @@ static bool compile_function_impl(compiler* p_compiler,
     end_context(p_compiler);
     return false;
   }
-  location loc = {funtion_name.index, LOCATION_KIND_REGISTER, LOCATION_OK};
+  location loc = {funtion_name, LOCATION_KIND_REGISTER, LOCATION_OK};
   if (!define_variable(
           p_compiler,
           loc,
@@ -2778,13 +2840,13 @@ static bool compile_function_impl(compiler* p_compiler,
     const variable_declaration decl = {
         .identifier = ast_identifier_expression_get_value((ast_identifier_expression*)binding->lvalue),
         .flags = variable_declaration_flags_from_modifiers(DECLARATION_NONE, binding->modifiers)};
-    const _register param = declare_variable(p_compiler, decl, (ast_node*)binding);
+    const _register param = declare_variable(p_compiler, decl, (ast_node*)binding).underlying; // TODO
     if (!IS_REGISTER_VALID(param)) {
       end_scope(p_compiler, p_author);
       end_context(p_compiler);
       return false;
     }
-    const location loc = {param.index, LOCATION_KIND_REGISTER, LOCATION_OK};
+    const location loc = {param, LOCATION_KIND_REGISTER, LOCATION_OK};
 
     if (!define_variable(
             p_compiler,
@@ -2861,6 +2923,6 @@ static bool compile_function_impl(compiler* p_compiler,
   p_out->type = EXPRESSION_VALUE;
   p_out->lvalue = (lvalue){.kind = LVALUE_INVALID};
   p_out->count = 1;
-  p_out->value = (location){p_dest.index, LOCATION_KIND_REGISTER, LOCATION_OK};
+  p_out->value = (location){p_dest, LOCATION_KIND_REGISTER, LOCATION_OK};
   return true;
 }

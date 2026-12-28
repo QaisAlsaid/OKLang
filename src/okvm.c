@@ -1308,6 +1308,15 @@ interpret_result run_until(vm* p_vm, uint32_t p_call_depth) {
       REG_AT(A) = OBJECT_AS_VALUE(map);
       break;
     }
+    case OP_ACCESS_GET:
+    case OP_ACCESS_GET_LONG:
+    case OP_ACCESS_SET:
+    case OP_ACCESS_SET_LONG:
+    case OP_INVOKE:
+    case OP_INVOKE_LONG: {
+      CRASH_MSG(false, "unimplemented yet!");
+      break;
+    }
     case OP_NOT: {
       const bool p = p_of(instruction);
       const uint16_t ap = aprime_of(instruction);
