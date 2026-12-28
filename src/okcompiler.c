@@ -1288,6 +1288,9 @@ static location resolve_variable(compiler* p_compiler, const ok_string_view p_id
   return invalid;
 }
 
+// TODO: not all paths require hard materiaization, take for example the getters, but yet we call this function for them
+// too, optimize this out. same applies for access more aggressively!
+
 static subscript resolve_subscript(compiler* p_compiler, ast_subscript_expression* p_subscript) {
   compile_context* context = current_context(p_compiler);
   _register subscriptable, index;
@@ -1366,7 +1369,7 @@ static lvalue resolve_lvalue(compiler* p_compiler, ast_expression* p_lvalue_expr
     if (acc.receiver.error != LOCATION_OK) {
       break;
     }
-    ASSERT_MSG((acc.receiver.kind == LOCATION_KIND_REGISTER) == 0, "access set requires register base.");
+    ASSERT_MSG(acc.receiver.kind == LOCATION_KIND_REGISTER, "access set requires register base.");
     ASSERT_MSG((acc.receiver.underlying.flags & REGISTER_FLAG_NONE) == 0, "access set requires staging base.");
     return (lvalue){LVALUE_FIELD, .loc.access = acc};
   }
