@@ -139,7 +139,19 @@ static inline int64_t payload_to_int(uint64_t p_payload) {
 
 void value_debug_print(value p_value);
 
+hash_t value_hash(value p_value);
+bool values_equal(value p_lhs, value p_rhs);
+
 ARRAY_DECLARE(value_array, value)
 MAP_DECLARE(value_map, value, value, value, hash_t)
+
+#if defined(VALUE_EXPOSE_VALUE_MAP_MACROS)
+#define VM_IS_KEY_EMPTY(key, userdata) (IS_VALUE_STRICTLY_EMPTY_MARKER(key))
+#define VM_KEY_SET_EMPTY(key, userdata) (*key = EMPTY_MARKER_AS_VALUE())
+#define VM_PROBE_HASH(probe, userdata) (value_hash(probe))
+#define VM_PROBE_MATCHES(probe, key, userdata) values_equal(probe, key)
+#define VM_KEY_CLONE(probe, userdata) (probe)
+#define VM_DEINIT(_, userdata)
+#endif // defined(VALUE_EXPOSE_VALUE_MAP_MACROS)
 
 #endif // OK_VALUE_H

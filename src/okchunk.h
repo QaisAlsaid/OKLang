@@ -100,6 +100,7 @@ typedef enum {
  * k[x]: constant
  * u[x]: upvalue
  * g[x]: global (by index)
+ * i[x]: identifiers
  *=======================================================================================*/
 
 /*=========================================notes=========================================
@@ -119,6 +120,16 @@ typedef enum {
  * the p flag on OP_JUMP_IF / OP_JUMP_IF_SET selects jump polarity:
  *   p == 1 -> jump when r[B] is truthy
  *   p == 0 -> jump when r[B] is falsy
+ *
+ * RESOLVE_METHOD_INTO(register, receiver, name)
+ *   register: is where to put the resolved method
+ *   receiver: the type to resolve method from
+ *   name:     the method/property name
+ *
+ * RESOLVE_FIELD_STRICTLY(register, name):
+ *   name:     the field name
+ *   register: the register that the class is staged in and its the same output register
+ *   CRASH IF name IS NOT A FIELD
  *
  *=======================================================================================*/
 
@@ -164,6 +175,12 @@ typedef enum {
   OP_ARRAY_NEW_LONG,     // 2w:   (A, B, C)       -> r[A] = ARRAY(r[B] ... r[B + C - 1])
   OP_MAP_NEW,            // w:    (a, b, c)       -> r[a] = MAP(r[b] ... r[b + (c * 2) - 1]); where: ((i - b) & 1) == 0 ? key : value
   OP_MAP_NEW_LONG,       // 2w:   (A, B, C)       -> r[A] = MAP(r[B] ... r[B + (C * 2) - 1]); { same as key:value invariant as narrow variant }
+  OP_ACCESS_GET,         // w:    (a, b, c)       -> r[a] = IS_METHOD ? BOUND_METHOD(r[b], RESOLVE_FIELD(r[b], i[c])) : RESOLVE_FIELD(r[b], i[c])
+  OP_ACCESS_GET_LONG,    // 2w:   (A, B, C)       -> r[A] = IS_METHOD ? BOUND_METHOD(r[B], RESOLVE_FIELD(r[B], i[C])) : RESOLVE_FIELD(r[B], i[C])
+  OP_ACCESS_SET,         // w:    (p, a, b, c)    -> RESOLVE_FIELD_STRICTLY(r[a], i[c]) = p ? k[b] : r[b]
+  OP_ACCESS_SET_LONG,    // 2w:   (p, A, B, C)    -> RESOLVE_FIELD_STRICTLY(r[A], i[C]) = p ? k[B] : r[B]
+  OP_INVOKE,             // w:    (p, a, b, c)    -> r[a] = RESOLVE_METHOD_INTO(r[a], r[a + 1], i[c]); r[a](r[IS_METHOD ? a + 1 : a + 2] ... r[a + b]) 
+  OP_INVOKE_LONG,        // 2w:   (p, A, B, C)    -> r[A] = RESOLVE_METHOD_INTO(r[A], r[A + 1], i[C]); r[a](r[IS_METHOD ? A + 1 : A + 2] ... r[A + B])
   OP_NOT,                // w:    (p, a', b')     -> r[a'] = p == 0 ? !r[b'] : !k[b'] 
   OP_NOT_LONG,           // 2w:   (p, A, B)       -> r[A] = p == 0 ? !r[B] : !k[B]
   OP_NEGATE,             // w:    (p, a', b')     -> r[a'] = p == 0 ? -r[b'] : -k[b']

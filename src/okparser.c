@@ -66,6 +66,8 @@ static ast_expression* parse_call(
     parser* p_parser, ast_expression* p_left, precedence p_precedence, bool is_right_associative, token p_trigger);
 static ast_expression* parse_subscript(
     parser* p_parser, ast_expression* p_left, precedence p_precedence, bool is_right_associative, token p_trigger);
+static ast_expression* parse_access_or_invoke(
+    parser* p_parser, ast_expression* p_left, precedence p_precedence, bool is_right_associative, token p_trigger);
 
 typedef ast_expression* (*prefix_parse_function)(parser* p_parser, token p_trigger);
 typedef ast_expression* (*infix_parse_function)(
@@ -117,6 +119,7 @@ static const parse_rule parse_rules[] = {
     [TOKEN_RIGHT_BRACE] = {NULL, NULL, PREC_NONE},
     [TOKEN_LEFT_BRACKET] = {parse_array, parse_subscript, PREC_SUBSCRIPT},
     [TOKEN_RIGHT_BRACKET] = {NULL, NULL, PREC_NONE},
+    [TOKEN_DOT] = {NULL, parse_access_or_invoke, PREC_ACCESS},
     [TOKEN_ARROW] = {NULL, NULL, PREC_NONE},
     [TOKEN_IDENTIFIER] = {parse_identifier, NULL, PREC_NONE},
     [TOKEN_NUMBER] = {parse_number, NULL, PREC_NONE},
@@ -244,6 +247,8 @@ void sync_state(parser* p_parser) {
     case TOKEN_WHILE:
     case TOKEN_PRINT:
     case TOKEN_RETURN:
+    case TOKEN_CONTINUE:
+    case TOKEN_BREAK:
     case TOKEN_SEMICOLON:
       return;
     default:;
@@ -663,8 +668,8 @@ static ast_expression* parse_subscript(
   (void)p_trigger;
   allocators* alloc = p_parser->alloc;
   advance(p_parser);
-  ast_expression* index = parse_expression(p_parser, PREC_NONE);
 
+  ast_expression* index = parse_expression(p_parser, PREC_NONE);
   if (index == NULL) {
     ast_dispatch_deinit((ast_node*)p_left);
     alloc->release(alloc, p_left);
@@ -702,6 +707,57 @@ fail:
   ast_dispatch_deinit((ast_node*)p_left);
   alloc->release(alloc, p_left);
   return NULL;
+}
+
+static ast_expression* parse_access_or_invoke(
+    parser* p_parser, ast_expression* p_left, precedence p_precedence, bool is_right_associative, token p_trigger) {
+  (void)p_precedence;
+  (void)is_right_associative;
+  (void)p_trigger;
+  allocators* alloc = p_parser->alloc;
+
+  if (!expect(p_parser,
+              TOKEN_IDENTIFIER,
+              ok_create_string_view(
+                  "expected property name after access operator.", OK_STRING_VIEW_CALCULATE_LENGTH, true))) {
+    return NULL;
+  }
+  const token property = p_parser->previous;
+  ast_identifier_expression* ident = alloc->allocate(alloc, sizeof(ast_identifier_expression));
+  if (ident == NULL) {
+    goto oom;
+  }
+  ast_specs s = {alloc};
+  ast_identifier_expression_init(ident, property, &s);
+  ast_access_expression* access = alloc->allocate(alloc, sizeof(ast_access_expression));
+  if (access == NULL) {
+    ast_identifier_expression_deinit(ident);
+    goto oom;
+  }
+  ast_access_expression_init(access, p_trigger, p_left, ident, &s);
+  const bool is_invoke = p_parser->current.type == TOKEN_LEFT_PAREN;
+  if (is_invoke) {
+    const token invoke_trigger = p_parser->current;
+    advance(p_parser);
+    const ast_expressions_list args = parse_expressions_list(p_parser, TOKEN_COMMA, TOKEN_RIGHT_PAREN);
+    if (args.count == 0 && args.capacity == 1) {
+      ast_access_expression_deinit(access);
+      return NULL;
+    }
+    ast_invoke_expression* invoke = alloc->allocate(alloc, sizeof(ast_invoke_expression));
+    if (invoke == NULL) {
+      ast_access_expression_deinit(access);
+    oom:
+      error_at(
+          p_parser,
+          p_trigger,
+          ok_create_string_view("failed to allocate memory for access node.", OK_STRING_VIEW_CALCULATE_LENGTH, true));
+      return NULL;
+    }
+    ast_invoke_expression_init(invoke, invoke_trigger, access, args, &s);
+    return (ast_expression*)invoke;
+  }
+  return (ast_expression*)access;
 }
 
 ast_statement* parse_statement(parser* p_parser) {

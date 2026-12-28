@@ -11,6 +11,7 @@ ARRAY_DEFINE(global_descriptors, global, ARRAY_DEFAULT_TYPE_DEINIT)
     (key)->chars = NULL;                                                                                               \
     (key)->info = 0;                                                                                                   \
   } while (0)
+// TODO: when interning either use the cached hash or pointer identity
 #define GT_PROBE_HASH(probe, userdata) (default_hash_str(probe))
 #define GT_PROBE_MATCHES(probe, key, userdata)                                                                         \
   (ok_string_view_get_length(&(probe)) == string_get_length(&(key)) &&                                                 \

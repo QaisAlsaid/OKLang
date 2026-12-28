@@ -41,13 +41,14 @@ typedef enum {
   AST_CONDITIONAL_EXPRESSION,
   AST_BOOLEAN_EXPRESSION,
   AST_NULL_EXPRESSION,
-  AST_ACCESS_EXPRESSION,
   AST_THIS_EXPRESSION,
   AST_SUPER_EXPRESSION,
   AST_ARRAY_EXPRESSION,
   AST_MAP_ENTRY_EXPRESSION,
   AST_MAP_EXPRESSION,
   AST_SUBSCRIPT_EXPRESSION,
+  AST_ACCESS_EXPRESSION,
+  AST_INVOKE_EXPRESSION,
   AST_FUNCTION_EXPRESSION,
   AST_RANGE_EXPRESSION_END = AST_FUNCTION_EXPRESSION,
 
@@ -381,8 +382,38 @@ void ast_subscript_expression_init(ast_subscript_expression* p_subscript,
                                    ast_expression* p_index,
                                    ast_specs* p_specs);
 void ast_subscript_expression_deinit(ast_subscript_expression* p_subscript);
-bool ast_subscript_expression_print(const ast_subscript_expression* p_expression);
-string ast_subscript_expression_asprint(const ast_subscript_expression* p_expression);
+bool ast_subscript_expression_print(const ast_subscript_expression* p_access);
+string ast_subscript_expression_asprint(const ast_subscript_expression* p_access);
+
+typedef struct {
+  ast_expression expression;
+  ast_expression* target;
+  ast_identifier_expression* property;
+} ast_access_expression;
+
+void ast_access_expression_init(ast_access_expression* p_access,
+                                const token p_token,
+                                ast_expression* p_target,
+                                ast_identifier_expression* p_property,
+                                ast_specs* p_specs);
+void ast_access_expression_deinit(ast_access_expression* p_access);
+bool ast_access_expression_print(const ast_access_expression* p_access);
+string ast_access_expression_asprint(const ast_access_expression* p_access);
+
+typedef struct {
+  ast_expression expression;
+  ast_access_expression* access;
+  ast_expressions_list arguments;
+} ast_invoke_expression;
+
+void ast_invoke_expression_init(ast_invoke_expression* p_invoke,
+                                const token p_token,
+                                ast_access_expression* p_access,
+                                ast_expressions_list p_args,
+                                ast_specs* p_specs);
+void ast_invoke_expression_deinit(ast_invoke_expression* p_invoke);
+bool ast_invoke_expression_print(const ast_invoke_expression* p_invoke);
+string ast_invoke_expression_asprint(const ast_invoke_expression* p_invoke);
 
 typedef struct {
   ast_statement statement;

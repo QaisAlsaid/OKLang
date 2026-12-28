@@ -2,6 +2,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 
+#define VALUE_EXPOSE_VALUE_MAP_MACROS
+#include "okvalue.h"
+
 #include "okcompiler.h"
 #include "okdebug.h"
 #include "okdef.h"
@@ -9,7 +12,6 @@
 #include "okobject.h"
 #include "okstring.h"
 #include "okutils.h"
-#include "okvalue.h"
 
 typedef enum {
   VARIABLE_DECLRATION_FLAGS_NONE = 0,
@@ -23,6 +25,8 @@ typedef struct {
   variable_declaration_flags_t flags;
 } variable_declaration;
 
+// TODO: alot of these map macros have shared things like str cmp and hash so extract them into common shared file
+
 #define SR_IS_KEY_EMPTY(key, userdata) ((key).chars == NULL)
 #define SR_SET_KEY_EMPTY(key, userdata)                                                                                \
   do {                                                                                                                 \
@@ -32,6 +36,7 @@ typedef struct {
 #define SR_KEY_CLONE(probe, userdata) (create_string_from_string_view(probe, ((allocators*)userdata)))
 #define SR_KEY_DEINIT(key, userdata) (string_deinit(key, ((allocators*)userdata)))
 #define SR_VALUE_DEINIT(value, userdata)
+// TODO: when interning either use the cached hash or pointer identity
 #define SR_PROBE_HASH(probe, userdata) (default_hash_str(probe))
 #define SR_PROBE_MATCHES(probe, key, userdata)                                                                         \
   (ok_string_view_get_length(&(probe)) == string_get_length(&(key)) &&                                                 \
@@ -49,6 +54,46 @@ MAP_DEFINE(scope_registers,
            SR_VALUE_DEINIT,
            SR_PROBE_HASH,
            SR_PROBE_MATCHES)
+
+MAP_DEFINE(context_constants,
+           value,
+           uint16_t,
+           value,
+           hash_t,
+           VM_IS_KEY_EMPTY,
+           VM_KEY_SET_EMPTY,
+           VM_KEY_CLONE,
+           VM_DEINIT,
+           VM_DEINIT,
+           VM_PROBE_HASH,
+           VM_PROBE_MATCHES)
+
+#define CS_IS_KEY_EMPTY(key, userdata) ((key).chars == NULL)
+#define CS_KEY_SET_EMPTY(key, userdata)                                                                                \
+  do {                                                                                                                 \
+    (key)->chars = NULL;                                                                                               \
+    (key)->info = 0;                                                                                                   \
+  } while (0)
+// TODO: when interning either use the cached hash or pointer identity
+#define CS_PROBE_HASH(probe, userdata) (default_hash_str(probe))
+#define CS_PROBE_MATCHES(probe, key, userdata)                                                                         \
+  (ok_string_view_get_length(&(probe)) == ok_string_view_get_length(&(key)) &&                                         \
+   memcmp((key).chars, (probe).chars, ok_string_view_get_length(&(probe))) == 0)
+#define CS_KEY_CLONE(probe, userdata) (probe)
+#define CS_DEINIT(key, userdata)
+
+MAP_DEFINE(context_strings,
+           ok_string_view,
+           uint16_t,
+           ok_string_view,
+           hash_t,
+           CS_IS_KEY_EMPTY,
+           CS_KEY_SET_EMPTY,
+           CS_KEY_CLONE,
+           CS_DEINIT,
+           CS_DEINIT,
+           CS_PROBE_HASH,
+           CS_PROBE_MATCHES)
 
 static void register_allocator_init(register_allocator* p_regalloc, allocators* p_alloc) {
   p_regalloc->registers_count = 0;
@@ -163,6 +208,9 @@ static void compile_context_init(compile_context* p_context,
   upvalues_init(&p_context->upvalues, p_alloc, NULL);
   scopes_init(&p_context->scopes, p_alloc, p_alloc);
   loop_stack_init(&p_context->loop_stack, p_alloc, p_alloc);
+  context_constants_init(&p_context->constants_lookup, p_alloc, NULL);
+  context_strings_init(&p_context->strings_lookup, p_alloc, NULL);
+  context_strings_init(&p_context->identifiers_lookup, p_alloc, NULL);
   p_context->function.function = p_obj_function;
   p_context->function.type = p_type;
 }
@@ -173,6 +221,9 @@ static void compile_context_deinit(compile_context* p_context, allocators* p_all
   scopes_deinit(&p_context->scopes);
   upvalues_deinit(&p_context->upvalues);
   register_allocator_deinit(&p_context->register_allocator);
+  context_constants_deinit(&p_context->constants_lookup);
+  context_strings_deinit(&p_context->strings_lookup);
+  context_strings_deinit(&p_context->identifiers_lookup);
   p_context->function.function = NULL;
   p_context->function.type = FUNCTION_NONE;
 }
@@ -431,6 +482,16 @@ static bool compile_subscript_expression(compiler* p_compiler,
                                          _register p_dest,
                                          uint32_t p_requested_count,
                                          expression_result* p_out);
+static bool compile_access_expression(compiler* p_compiler,
+                                      ast_access_expression* p_access,
+                                      _register p_dest,
+                                      uint32_t p_requested_count,
+                                      expression_result* p_out);
+static bool compile_invoke_expression(compiler* p_compiler,
+                                      ast_invoke_expression* p_invoke,
+                                      _register p_dest,
+                                      uint32_t p_requested_count,
+                                      expression_result* p_out);
 static bool compile_postfix_unary_expression(compiler* p_compiler,
                                              ast_postfix_unary_expression* p_postfix,
                                              _register p_dest,
@@ -525,6 +586,10 @@ ret: {
 }
 }
 
+// note for the add_XXX and ensure_XXX functions: on oom when it is in the interning we still report success because
+// this side effect is not part of the contract that ensures_XXX thus its not fatal for the operation. regardless oom
+// will crash later.
+
 constant add_constant(compiler* p_compiler, value p_value, ast_node* p_author) {
   chunk* chunk = current_chunk(p_compiler);
   constant index = chunk_add_constant(chunk, p_value, p_author->token.line_info);
@@ -541,8 +606,87 @@ constant add_constant(compiler* p_compiler, value p_value, ast_node* p_author) {
     } else if (index.errors == CONSTANT_ALLOCATION_FAILED) {
       report_oom(p_compiler, p_author);
     }
+  } else {
+    compile_context* context = current_context(p_compiler);
+    if (!context_constants_set(&context->constants_lookup, p_value, index.index)) {
+      report_oom(p_compiler, p_author);
+    }
   }
   return index;
+}
+
+constant ensure_constant(compiler* p_compiler, value p_value, ast_node* p_author) {
+  const compile_context* context = current_context(p_compiler);
+  const uint16_t* con = context_constants_get(&context->constants_lookup, p_value);
+  if (con != NULL) {
+    return (constant){*con, CONSTANT_FLAG_NONE, CONSTANT_OK};
+  }
+  return add_constant(p_compiler, p_value, p_author);
+}
+
+constant ensure_string_constant(compiler* p_compiler, const ok_string_view p_str, ast_node* p_author) {
+  ASSERT_MSG(p_str.chars != NULL && ok_string_view_get_length(&p_str) != 0,
+             "invalid property name! this will cause infinite loop in lookup map.");
+  compile_context* context = current_context(p_compiler);
+  {
+    const uint16_t* con = context_strings_get(&context->strings_lookup, p_str);
+    if (con != NULL) {
+      return (constant){*con, CONSTANT_FLAG_NONE, CONSTANT_OK};
+    }
+  }
+
+  allocators* alloc = p_compiler->alloc;
+  object_specs s = {alloc, p_compiler->objects_store};
+  const object_string* object_str = create_object_string(p_str, &s);
+  if (object_str == NULL) {
+    report_oom(p_compiler, p_author);
+    return (constant){0, CONSTANT_FLAG_NONE, CONSTANT_ALLOCATION_FAILED};
+  }
+  gc_guard_up(alloc->gc, OBJECT_AS_VALUE(object_str));
+  const constant con = add_constant(p_compiler, OBJECT_AS_VALUE(object_str), p_author);
+  if (IS_CONSTANT_VALID(con)) {
+    if (!context_strings_set(&context->strings_lookup, p_str, con.index)) {
+      report_oom(p_compiler, p_author);
+    }
+  }
+  gc_guard_down(alloc->gc);
+  return con;
+}
+
+constant add_identifier(compiler* p_compiler, const ok_string_view p_identifier, ast_node* p_author) {
+  ASSERT_MSG(p_identifier.chars != NULL && ok_string_view_get_length(&p_identifier) != 0,
+             "invalid property name! this will cause infinite loop in lookup map.");
+  chunk* chunk = current_chunk(p_compiler);
+  const identifier index = chunk_add_identifier(chunk, p_identifier, p_author->token.line_info);
+  allocators* alloc = p_compiler->alloc;
+  if (!IS_IDENTIFIER_VALID(index)) {
+    if (index.errors == IDENTIFIER_OVERFLOW) {
+      string note = asprint(alloc, "limit is: %d", IDENTIFIERS_MAX);
+      error_at_noted(
+          p_compiler,
+          p_author,
+          ok_create_string_view("too many identifiers in single function.", OK_STRING_VIEW_CALCULATE_LENGTH, true),
+          ok_create_string_view_from_string(note));
+      string_deinit(&note, alloc);
+    } else if (index.errors == IDENTIFIER_ALLOCATION_FAILED) {
+      report_oom(p_compiler, p_author);
+    }
+  } else {
+    compile_context* context = current_context(p_compiler);
+    if (!context_strings_set(&context->identifiers_lookup, p_identifier, index.index)) {
+      report_oom(p_compiler, p_author);
+    }
+  }
+  return index;
+}
+
+constant ensure_identifier(compiler* p_compiler, const ok_string_view p_identifier, ast_node* p_author) {
+  const compile_context* context = current_context(p_compiler);
+  const uint16_t* con = context_strings_get(&context->identifiers_lookup, p_identifier);
+  if (con != NULL) {
+    return (identifier){*con, IDENTIFIER_FLAG_NONE, IDENTIFIER_OK};
+  }
+  return add_identifier(p_compiler, p_identifier, p_author);
 }
 
 static bool compile_root(compiler* p_compiler, ast_root* p_root) {
@@ -654,6 +798,14 @@ static bool compile_expression(compiler* p_compiler,
   case AST_SUBSCRIPT_EXPRESSION:
     result = compile_subscript_expression(
         p_compiler, (ast_subscript_expression*)p_expression, p_dest, p_requested_count, p_out);
+    break;
+  case AST_ACCESS_EXPRESSION:
+    result =
+        compile_access_expression(p_compiler, (ast_access_expression*)p_expression, p_dest, p_requested_count, p_out);
+    break;
+  case AST_INVOKE_EXPRESSION:
+    result =
+        compile_invoke_expression(p_compiler, (ast_invoke_expression*)p_expression, p_dest, p_requested_count, p_out);
     break;
   case AST_ASSIGN_EXPRESSION:
     result =
@@ -1745,7 +1897,7 @@ static bool compile_number_expression(compiler* p_compiler,
     return false;
   }
 
-  constant con = add_constant(p_compiler, NUMBER_AS_VALUE(number), (ast_node*)p_number);
+  constant con = ensure_constant(p_compiler, NUMBER_AS_VALUE(number), (ast_node*)p_number);
   if (!IS_CONSTANT_VALID(con)) {
     return false;
   }
@@ -1774,17 +1926,8 @@ static bool compile_string_expression(compiler* p_compiler,
              ok_create_string_view("failed to parse string.", OK_STRING_VIEW_CALCULATE_LENGTH, true));
     return false;
   }
-  allocators* alloc = p_compiler->alloc;
-  object_specs s = {alloc, p_compiler->objects_store};
-  object_string* object_str = create_object_string(parsed_str, &s);
-  if (object_str == NULL) {
-    report_oom(p_compiler, (ast_node*)p_string);
-    return false;
-  }
-  gc_guard_up(alloc->gc, OBJECT_AS_VALUE(object_str));
-  constant con = add_constant(p_compiler, OBJECT_AS_VALUE(object_str), (ast_node*)p_string);
+  constant con = ensure_string_constant(p_compiler, parsed_str, (ast_node*)p_string);
   if (!IS_CONSTANT_VALID(con)) {
-    gc_guard_down(alloc->gc);
     return false;
   }
 
@@ -1792,7 +1935,6 @@ static bool compile_string_expression(compiler* p_compiler,
   p_out->value = (location){con.index, LOCATION_KIND_CONSTANT, LOCATION_OK};
   p_out->lvalue = (lvalue){.kind = LVALUE_INVALID};
   p_out->count = 1;
-  gc_guard_down(alloc->gc);
   return true;
 }
 
@@ -1935,7 +2077,6 @@ static bool compile_binary_value_operator(compiler* p_compiler,
   bool is_lhs_constant = false;
   bool is_rhs_constant = false;
 
-  // conditional materialization based on dest opcode to allow for more optimized emission
   if (is_long) {
     if (!materialize_into_if_not_common(p_compiler, &is_lhs_constant, &lhs.value, p_dest, (ast_node*)p_binexpr)) {
       return false;
@@ -2209,10 +2350,10 @@ bool compile_call_expression(compiler* p_compiler,
   ASSERT(call_base.index == regalloc->temp_top - 1);
 
   expression_result callable;
-  if (!compile_expression(p_compiler, p_call->callable, p_dest, 1, &callable)) {
+  if (!compile_expression(p_compiler, p_call->callable, call_base, 1, &callable)) {
     return false;
   }
-  // the callable must be moved into p_dest even when it already lives in another register
+  // the callable must be moved into call_base even when it already lives in another register
   if (!materialize_into(p_compiler, &callable.value, call_base, (ast_node*)p_call)) {
     return false;
   }
@@ -2396,7 +2537,117 @@ static bool compile_subscript_expression(compiler* p_compiler,
   }
 
   p_out->value = (location){p_dest.index, LOCATION_KIND_REGISTER, LOCATION_OK};
-  p_out->lvalue = (lvalue){.kind = LVALUE_SUBSCRIPT, .loc.subscript = sub};
+  p_out->lvalue = (lvalue){LVALUE_INVALID, {0}};
+  p_out->count = 1;
+  p_out->type = EXPRESSION_VALUE;
+  return true;
+}
+
+static bool compile_access_expression(compiler* p_compiler,
+                                      ast_access_expression* p_access,
+                                      _register p_dest,
+                                      uint32_t p_requested_count,
+                                      expression_result* p_out) {
+  ASSERT(p_requested_count == 1);
+  compile_context* context = current_context(p_compiler);
+  _register target;
+  expression_result target_result;
+  if (!register_allocator_allocate_temp(&context->register_allocator, &target)) {
+    report_oom(p_compiler, (ast_node*)p_access);
+    return false;
+  }
+  if (!compile_expression(p_compiler, p_access->target, target, 1, &target_result)) {
+    return false;
+  }
+  if (!materialize_into(p_compiler, &target_result.value, target, (ast_node*)p_access)) {
+    return false;
+  }
+  ok_string_view property = ast_identifier_expression_get_value(p_access->property);
+  identifier ident = ensure_identifier(p_compiler, property, (ast_node*)p_access);
+  if (!IS_IDENTIFIER_VALID(ident)) {
+    return false;
+  }
+  const bool is_long = p_dest.index > a_MAX || target.index > b_MAX || ident.index > c_MAX;
+  if (is_long) {
+    if (!emit_word2(p_compiler,
+                    encode_OPPABCQ(OP_ACCESS_GET_LONG, 0, p_dest.index, target.index, ident.index, 0),
+                    (ast_node*)p_access)) {
+      return false;
+    }
+  } else {
+    if (!emit_word(p_compiler,
+                   encode_oppabc(OP_ACCESS_GET, 0, p_dest.index, target.index, ident.index),
+                   (ast_node*)p_access)) {
+      return false;
+    }
+  }
+  p_out->value = (location){p_dest.index, LOCATION_KIND_REGISTER, LOCATION_OK};
+  p_out->lvalue = (lvalue){LVALUE_INVALID, {0}};
+  p_out->count = 1;
+  p_out->type = EXPRESSION_VALUE;
+  return true;
+}
+
+static bool compile_invoke_expression(compiler* p_compiler,
+                                      ast_invoke_expression* p_invoke,
+                                      _register p_dest,
+                                      uint32_t p_requested_count,
+                                      expression_result* p_out) {
+  CRASH_MSG(p_requested_count <= 1, "unimplemented multi-result");
+  compile_context* context = current_context(p_compiler);
+  register_allocator* regalloc = &context->register_allocator;
+
+  _register invoke_base = p_dest;
+  if (p_dest.index != regalloc->temp_top - 1) {
+    if (!register_allocator_allocate_temp(regalloc, &invoke_base)) { // make room but don't write anything into it
+      report_oom(p_compiler, (ast_node*)p_invoke);
+      return false;
+    }
+  }
+  _register receiver;
+  if (!register_allocator_allocate_temp(regalloc, &receiver)) {
+    report_oom(p_compiler, (ast_node*)p_invoke);
+    return false;
+  }
+  ASSERT(receiver.index == regalloc->temp_top - 1);
+
+  ok_string_view property = ast_identifier_expression_get_value(p_invoke->access->property);
+  identifier ident = ensure_identifier(p_compiler, property, (ast_node*)p_invoke);
+  if (!IS_IDENTIFIER_VALID(ident)) {
+    return false;
+  }
+
+  expression_result invocable;
+  if (!compile_expression(p_compiler, p_invoke->access->target, receiver, 1, &invocable)) {
+    return false;
+  }
+  if (!materialize_into(p_compiler, &invocable.value, receiver, (ast_node*)p_invoke)) {
+    return false;
+  }
+
+  _register args;
+  if (!compile_expressions_list(p_compiler, &p_invoke->arguments, A_MAX, &args, (ast_node*)p_invoke)) {
+    return false;
+  }
+  const uint32_t argc = p_invoke->arguments.count;
+  const bool is_long = invoke_base.index > a_MAX || argc > b_MAX || ident.index > c_MAX;
+
+  if (is_long) {
+    if (!emit_word2(p_compiler,
+                    encode_OPPABCQ(OP_INVOKE_LONG, false, invoke_base.index, argc, ident.index, 0),
+                    (ast_node*)p_invoke)) {
+      report_oom(p_compiler, (ast_node*)p_invoke);
+      return false;
+    }
+  } else {
+    if (!emit_word(
+            p_compiler, encode_oppabc(OP_CALL, false, invoke_base.index, argc, ident.index), (ast_node*)p_invoke)) {
+      report_oom(p_compiler, (ast_node*)p_invoke);
+      return false;
+    }
+  }
+  p_out->value = (location){invoke_base.index, LOCATION_KIND_REGISTER, LOCATION_OK};
+  p_out->lvalue = (lvalue){.kind = LVALUE_INVALID};
   p_out->count = 1;
   p_out->type = EXPRESSION_VALUE;
   return true;
@@ -2524,16 +2775,16 @@ static bool compile_function_impl(compiler* p_compiler,
 
   for (uint32_t i = 0; i < p_params.count; ++i) {
     ast_binding* binding = p_params.data[i];
-    variable_declaration decl = {
+    const variable_declaration decl = {
         .identifier = ast_identifier_expression_get_value((ast_identifier_expression*)binding->lvalue),
         .flags = variable_declaration_flags_from_modifiers(DECLARATION_NONE, binding->modifiers)};
-    _register param = declare_variable(p_compiler, decl, (ast_node*)binding);
+    const _register param = declare_variable(p_compiler, decl, (ast_node*)binding);
     if (!IS_REGISTER_VALID(param)) {
       end_scope(p_compiler, p_author);
       end_context(p_compiler);
       return false;
     }
-    location loc = {param.index, LOCATION_KIND_REGISTER, LOCATION_OK};
+    const location loc = {param.index, LOCATION_KIND_REGISTER, LOCATION_OK};
 
     if (!define_variable(
             p_compiler,
@@ -2576,7 +2827,7 @@ static bool compile_function_impl(compiler* p_compiler,
   }
 
   for (uint32_t i = 0; i < function_ctx->upvalues.count; ++i) {
-    upvalue up = function_ctx->upvalues.data[i];
+    const upvalue up = function_ctx->upvalues.data[i];
     upvalue_descriptor_array_append(&proto->upvalues,
                                     (upvalue_descriptor){up.index, (up.flags & UPVALUE_FLAG_LOCAL) != 0});
   }
@@ -2591,13 +2842,13 @@ static bool compile_function_impl(compiler* p_compiler,
 
   compile_context_deinit(function_ctx, p_compiler->alloc);
   ASSERT(compile_contexts_pop(&p_compiler->contexts));
-  constant kproto = add_constant(p_compiler, OBJECT_AS_VALUE(proto), p_author);
+  const constant kproto = ensure_constant(p_compiler, OBJECT_AS_VALUE(proto), p_author);
   gc_guard_down(alloc->gc);
   if (!IS_CONSTANT_VALID(kproto)) {
     return false;
   }
 
-  bool is_long = p_dest.index > aprime_MAX || kproto.index > bprime_MAX;
+  const bool is_long = p_dest.index > aprime_MAX || kproto.index > bprime_MAX;
   if (is_long) {
     if (!emit_word2(p_compiler, encode_OPPABCQ(OP_CLOSURE_LONG, false, p_dest.index, kproto.index, 0, 0), p_author)) {
       return false;

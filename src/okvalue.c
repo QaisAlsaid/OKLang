@@ -1,9 +1,11 @@
 #include <stdio.h>
 
+#define VALUE_EXPOSE_VALUE_MAP_MACROS
+#include "okvalue.h"
+
 #include "okarray.h"
 #include "okobject.h"
 #include "okutils.h"
-#include "okvalue.h"
 
 void value_debug_print(value p_value) {
   if (IS_VALUE_NUMBER(p_value)) {
@@ -34,7 +36,7 @@ inline static uint64_t normalize_num_bits(value p_value) {
   return n.d;
 }
 
-static hash_t value_hash(value p_value) {
+hash_t value_hash(value p_value) {
   uint64_t raw = 0;
   if (IS_VALUE_NUMBER(p_value)) {
     raw = normalize_num_bits(p_value);
@@ -50,7 +52,7 @@ static hash_t value_hash(value p_value) {
   return splitmix64(raw);
 }
 
-static bool values_equal(value p_lhs, value p_rhs) {
+bool values_equal(value p_lhs, value p_rhs) {
   if (IS_VALUE_NUMBER(p_lhs)) {
     if (IS_VALUE_NUMBER(p_rhs)) {
       return normalize_num_bits(p_lhs) == normalize_num_bits(p_rhs);
@@ -75,13 +77,6 @@ static bool values_equal(value p_lhs, value p_rhs) {
   }
   return p_lhs == p_rhs;
 }
-
-#define VM_IS_KEY_EMPTY(key, userdata) (IS_VALUE_STRICTLY_EMPTY_MARKER(key))
-#define VM_KEY_SET_EMPTY(key, userdata) (*key = EMPTY_MARKER_AS_VALUE())
-#define VM_PROBE_HASH(probe, userdata) (value_hash(probe))
-#define VM_PROBE_MATCHES(probe, key, userdata) values_equal(probe, key)
-#define VM_KEY_CLONE(probe, userdata) (probe)
-#define VM_DEINIT(_, userdata)
 
 MAP_DEFINE(value_map,
            value,

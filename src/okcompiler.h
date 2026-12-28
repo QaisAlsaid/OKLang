@@ -62,7 +62,13 @@ typedef enum {
   EXPRESSION_SUBSCRIPT = 1 << 2,
 } expression_type;
 
-typedef index_wrapper location;
+// typedef index_wrapper location;
+
+typedef struct location {
+  index_wrapper underlying;
+  uint8_t kind;
+  uint8_t error;
+} location;
 
 typedef enum {
   LOCATION_OK = 0,
@@ -89,11 +95,17 @@ typedef struct subscript {
   location index;
 } subscript;
 
+typedef struct access {
+  location receiver;
+  identifier property;
+} access;
+
 typedef struct {
   lvalue_kind kind;
   union {
     location variable;
     subscript subscript;
+    access access;
   } loc;
 } lvalue;
 
@@ -149,12 +161,24 @@ typedef struct {
   uint32_t registers_count;
 } register_allocator;
 
+MAP_DECLARE(context_constants, value, uint16_t /* index to chunk's constants array */, value, hash_t)
+
+MAP_DECLARE(context_strings, ok_string_view, uint16_t, ok_string_view, hash_t)
+
 typedef struct {
   scopes scopes;
   upvalues upvalues;
   loop_stack loop_stack;
   compile_function function;
   register_allocator register_allocator;
+
+  // both index into the chunk's constants array
+  context_constants constants_lookup;
+  // fast path for strings instead of allocationg for lookup
+  context_strings strings_lookup;
+
+  // index into the chunk's identifiers array
+  context_strings identifiers_lookup;
 } compile_context;
 
 ARRAY_DECLARE(compile_contexts, compile_context)
