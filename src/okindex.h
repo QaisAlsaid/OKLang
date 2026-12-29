@@ -12,10 +12,17 @@ typedef uint16_t ok_index;
 
 typedef enum { INDEX_OK = 0 } index_error;
 
+typedef union {
+  uint8_t flags;
+  uint8_t kind;
+  uint8_t error;
+  uint8_t errors;
+} access_names;
+
 typedef struct {
   ok_index index;
-  uint8_t flags;
-  uint8_t errors;
+  access_names a;
+  access_names b;
 } index_wrapper;
 
 #endif // OK_INDEX_H

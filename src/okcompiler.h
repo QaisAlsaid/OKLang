@@ -15,7 +15,7 @@
 #define OK_DEBUG_DUMP_CODE
 #endif // defined(OK_PARANOID)
 
-#define IS_REGISTER_VALID(r) ((r.errors) == REGISTER_OK)
+#define IS_REGISTER_VALID(r) ((r.b.errors) == REGISTER_OK)
 #define REGISTERS_MAX INDEX_MAX
 
 typedef index_wrapper _register;
@@ -37,7 +37,7 @@ typedef enum {
   REGISTER_FLAG_DEVNULL = 1 << 4,       // this register is discarded
 } register_flags;
 
-#define IS_UPVALUE_VALID(u) ((u.errors) == UPVALUE_OK)
+#define IS_UPVALUE_VALID(u) ((u.b.errors) == UPVALUE_OK)
 #define UPVALUES_MAX INDEX_MAX
 
 typedef index_wrapper upvalue;

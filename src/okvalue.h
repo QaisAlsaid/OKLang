@@ -154,4 +154,13 @@ MAP_DECLARE(value_map, value, value, value, hash_t)
 #define VM_DEINIT(_, userdata)
 #endif // defined(VALUE_EXPOSE_VALUE_MAP_MACROS)
 
+typedef enum {
+  PRIMITIVE_NUM,
+  PRIMITIVE_INT,
+  PRIMITIVE_BOOL,
+  PRIMITIVE_NULL,
+  PRIMITIVE_USER,
+  __PRIMITIVE__COUNT__,
+} primitive_types;
+
 #endif // OK_VALUE_H

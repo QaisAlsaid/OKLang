@@ -4,6 +4,31 @@
 #include "okobject.h"
 #include "okobject_store.h"
 
+#define MM_IS_KEY_EMPTY(key, userdata) ((key) == NULL)
+#define MM_KEY_SET_EMPTY(key, userdata) (*(key) = NULL)
+// TODO: when interning either use the cached hash or pointer identity
+#define MM_PROBE_HASH(probe, userdata) (default_hash_str(ok_create_string_view_from_string((probe)->string)))
+#define MM_PROBE_MATCHES(probe, key, userdata)                                                                         \
+  (string_get_length(&((probe)->string)) == string_get_length(&((key)->string)) &&                                     \
+   memcmp((key)->string.chars, (probe)->string.chars, string_get_length(&(probe)->string)) == 0)
+#define MM_KEY_CLONE(probe, userdata) (probe)
+#define MM_DEINIT(value, userdata)
+
+MAP_DEFINE(member_map,
+           object_string*,
+           member,
+           object_string*,
+           hash_t,
+           MM_IS_KEY_EMPTY,
+           MM_KEY_SET_EMPTY,
+           MM_KEY_CLONE,
+           MM_DEINIT,
+           MM_DEINIT,
+           MM_PROBE_HASH,
+           MM_PROBE_MATCHES)
+
+ARRAY_DEFINE(native_property_array, native_property, ARRAY_DEFAULT_TYPE_DEINIT)
+
 static void object_init(object* p_object, uint32_t p_type) {
   p_object->info = p_type & 0x00ffffff;
   p_object->next = NULL;
@@ -293,6 +318,131 @@ object_map* create_object_map(const value* p_entries, const uint32_t p_entries_c
   return map;
 }
 
+bool object_type_init(object_type* p_type, object_string* p_name, type_flags p_flags, object_specs* p_specs) {
+  object_init(&p_type->object, OBJ_TYPE);
+  p_type->name = p_name;
+  p_type->properties_count = 0;
+  p_type->flags = p_flags & ~TYPE_FLAG_COMPLETE;
+  member_map_init(&p_type->members, p_specs->alloc, NULL);
+  value_array_init(&p_type->methods, p_specs->alloc, NULL);
+  native_property_array_init(&p_type->native_properties, p_specs->alloc, NULL);
+  return true;
+}
+
+void object_type_deinit(object_type* p_type, object_specs* p_specs) {
+  (void)p_specs;
+  native_property_array_deinit(&p_type->native_properties);
+  value_array_deinit(&p_type->methods);
+  member_map_deinit(&p_type->members);
+  p_type->flags = TYPE_FLAG_INCOMPLETE;
+  p_type->properties_count = 0;
+  p_type->name = NULL;
+  object_deinit(&p_type->object);
+}
+
+#define MEMBERES_MAX UINT16_MAX
+
+bool object_type_add_method(object_type* p_type, object_string* p_name, value p_method, member_flags p_flags) {
+  if (object_type_is_complete(p_type) || p_type->members.count > MEMBERES_MAX - 1) {
+    return false;
+  }
+  if (member_map_get(&p_type->members, p_name) != NULL || !value_array_append(&p_type->methods, p_method)) {
+    return false;
+  }
+  member m = {p_type->methods.count - 1, {MEMBER_KIND_METHOD}, {p_flags}};
+  if (!member_map_set(&p_type->members, p_name, m)) {
+    value_array_pop(&p_type->methods);
+    return false;
+  }
+  return true;
+}
+
+bool object_type_add_native_property(object_type* p_type,
+                                     object_string* p_name,
+                                     native_property p_property,
+                                     member_flags p_flags) {
+  if (object_type_is_complete(p_type) || (p_type->flags & OBJ_NATIVE_VALUE) == 0 ||
+      p_type->members.count > MEMBERES_MAX - 1 || p_property.getter == NULL) {
+    return false;
+  }
+  if (member_map_get(&p_type->members, p_name) != NULL ||
+      !native_property_array_append(&p_type->native_properties, p_property)) {
+    return false;
+  }
+  member m = {p_type->native_properties.count - 1, {MEMBER_KIND_NATIVE_PROPERTY}, {p_flags}};
+  if (!member_map_set(&p_type->members, p_name, m)) {
+    native_property_array_pop(&p_type->native_properties);
+    return false;
+  }
+  return true;
+}
+
+bool object_type_add_property(object_type* p_type, object_string* p_name, uint16_t* p_index, member_flags p_flags) {
+  if (object_type_is_complete(p_type) || (p_type->flags & OBJ_NATIVE_VALUE) != 0 ||
+      p_type->members.count > MEMBERES_MAX - 1) {
+    return false;
+  }
+  if (member_map_get(&p_type->members, p_name) != NULL) {
+    return false;
+  }
+  member m = {p_type->properties_count + 1, {MEMBER_KIND_PROPERTY}, {p_flags}};
+  if (!member_map_set(&p_type->members, p_name, m)) {
+    return false;
+  }
+  if (p_index != NULL) {
+    *p_index = p_type->properties_count;
+  }
+  p_type->properties_count++;
+  return true;
+}
+
+bool object_type_is_complete(object_type* p_type) {
+  return (p_type->flags & TYPE_FLAG_COMPLETE) != 0;
+}
+
+void object_type_set_complete(object_type* p_type) {
+  p_type->flags |= TYPE_FLAG_COMPLETE & ~TYPE_FLAG_INCOMPLETE;
+}
+
+object_type* create_object_type(object_string* p_name, type_flags p_flags, object_specs* p_specs) {
+  object_type* tp = (object_type*)p_specs->alloc->allocate(p_specs->alloc, sizeof(object_type));
+  if (tp == NULL) {
+    return NULL;
+  }
+  if (!object_type_init(tp, p_name, p_flags, p_specs)) {
+    p_specs->alloc->release(p_specs->alloc, tp);
+    return NULL;
+  }
+  return tp;
+}
+
+bool object_armed_method_init(object_armed_method* p_armed, value p_receiver, value p_method, object_specs* p_specs) {
+  (void)p_specs;
+  object_init(&p_armed->object, OBJ_ARMED_METHOD);
+  p_armed->receiver = p_receiver;
+  p_armed->method = p_method;
+  return true;
+}
+
+void object_armed_method_deinit(object_armed_method* p_armed, object_specs* p_specs) {
+  (void)p_specs;
+  p_armed->receiver = NULL_AS_VALUE();
+  p_armed->method = NULL_AS_VALUE();
+  object_deinit(&p_armed->object);
+}
+
+object_armed_method* create_object_armed_method(value p_receiver, value p_method, object_specs* p_specs) {
+  object_armed_method* armed =
+      (object_armed_method*)p_specs->alloc->allocate(p_specs->alloc, sizeof(object_armed_method));
+  if (armed == NULL) {
+    return NULL;
+  }
+  if (!object_armed_method_init(armed, p_receiver, p_method, p_specs)) {
+    p_specs->alloc->release(p_specs->alloc, armed);
+  }
+  return armed;
+}
+
 void object_dispatch_deinit(object* p_object, object_specs* p_specs) {
   switch (object_get_type(p_object)) {
   case OBJ_STRING:
@@ -318,6 +468,12 @@ void object_dispatch_deinit(object* p_object, object_specs* p_specs) {
     break;
   case OBJ_MAP:
     object_map_deinit((object_map*)p_object, p_specs);
+    break;
+  case OBJ_ARMED_METHOD:
+    object_armed_method_deinit((object_armed_method*)p_object, p_specs);
+    break;
+  case OBJ_TYPE:
+    object_type_deinit((object_type*)p_object, p_specs);
     break;
   }
 }
@@ -371,6 +527,19 @@ void object_debug_print(object* p_object) {
   case OBJ_MAP: {
     object_map* map = (object_map*)p_object;
     printf("<map %p l: %zu>", (void*)p_object, map->map.count);
+    break;
+  }
+  case OBJ_ARMED_METHOD: {
+    object_armed_method* armed = (object_armed_method*)p_object;
+    printf("<armed method %p r: ", (void*)p_object);
+    value_debug_print(armed->receiver);
+    printf(" m: ");
+    value_debug_print(armed->method);
+    break;
+  }
+  case OBJ_TYPE: {
+    object_type* type = (object_type*)p_object;
+    printf("<type %p %s>", (void*)p_object, type->name->string.chars);
     break;
   }
   }

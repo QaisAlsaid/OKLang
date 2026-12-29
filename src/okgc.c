@@ -215,8 +215,25 @@ static bool mark_globals_store(gc* p_gc) {
   return true;
 }
 
+static bool mark_types(gc* p_gc) {
+  for (uint32_t i = 0; i < __PRIMITIVE__COUNT__; ++i) {
+    if (!mark_object(p_gc, (object*)p_gc->object_store->primitives_types[i])) {
+      return false;
+    }
+  }
+  for (uint32_t i = 0; i < __OBJ__COUNT__; ++i) {
+    if (!mark_object(p_gc, (object*)p_gc->object_store->builtin_types[i])) {
+      return false;
+    }
+  }
+  return true;
+}
+
 static bool mark(gc* p_gc) {
   if (!mark_roots(p_gc)) {
+    return false;
+  }
+  if (!mark_types(p_gc)) {
     return false;
   }
   if (p_gc->vm != NULL && !mark_vm(p_gc)) {
@@ -237,6 +254,44 @@ static bool mark(gc* p_gc) {
 static bool mark_value_array(gc* p_gc, value_array* p_array) {
   for (uint32_t i = 0; i < p_array->count; ++i) {
     if (!mark_value(p_gc, p_array->data[i])) {
+      return false;
+    }
+  }
+  return true;
+}
+
+static bool mark_value_map(gc* p_gc, value_map* p_map) {
+  // TODO: iterator
+  for (uint32_t i = 0, c = 0; i < p_map->capacity && c < p_map->count; ++i) {
+    const value key = p_map->keys[i];
+    if (IS_VALUE_EMPTY_MARKER(key)) {
+      continue;
+    }
+    if (!mark_value(p_gc, key) || !mark_value(p_gc, p_map->values[i])) {
+      return false;
+    }
+    c++;
+  }
+  return true;
+}
+
+static bool mark_members_map(gc* p_gc, member_map* p_map) {
+  for (uint32_t i = 0, c = 0; i < p_map->capacity && c < p_map->count; ++i) {
+    object_string* key = p_map->keys[i];
+    if (key == NULL) {
+      continue;
+    }
+    if (!mark_object(p_gc, (object*)key)) {
+      return false;
+    }
+    c++;
+  }
+  return true;
+}
+
+static bool mark_identifiers(gc* p_gc, identifiers* p_identifiers) {
+  for (uint32_t i = 0; i < p_identifiers->count; ++i) {
+    if (!mark_object(p_gc, (object*)p_identifiers->data[i])) {
       return false;
     }
   }
@@ -315,7 +370,8 @@ static bool trace_object(gc* p_gc, object* p_object) {
   }
   case OBJ_FUNCTION: {
     object_function* fu = (object_function*)p_object;
-    if (!mark_object(p_gc, (object*)fu->name) || !mark_value_array(p_gc, &fu->chunk.constants)) {
+    if (!mark_object(p_gc, (object*)fu->name) || !mark_value_array(p_gc, &fu->chunk.constants) ||
+        !mark_identifiers(p_gc, &fu->chunk.identifiers)) {
       return false;
     }
     break;
@@ -350,6 +406,28 @@ static bool trace_object(gc* p_gc, object* p_object) {
   case OBJ_ARRAY: {
     object_array* arr = (object_array*)p_object;
     if (!mark_value_array(p_gc, &arr->array)) {
+      return false;
+    }
+    break;
+  }
+  case OBJ_MAP: {
+    object_map* map = (object_map*)p_object;
+    if (!mark_value_map(p_gc, &map->map)) {
+      return false;
+    }
+    break;
+  }
+  case OBJ_ARMED_METHOD: {
+    object_armed_method* armed = (object_armed_method*)p_object;
+    if (!mark_value(p_gc, armed->receiver) || !mark_value(p_gc, armed->method)) {
+      return false;
+    }
+    break;
+  }
+  case OBJ_TYPE: {
+    object_type* type = (object_type*)p_object;
+    if (!mark_members_map(p_gc, &type->members) || !mark_object(p_gc, (object*)type->name) ||
+        !mark_value_array(p_gc, &type->methods)) {
       return false;
     }
     break;

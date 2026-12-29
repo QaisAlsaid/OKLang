@@ -37,10 +37,10 @@ typedef enum {
   IDENTIFIER_FLAG_NONE = 0,
 } identifier_flags;
 
-#define IS_CONSTANT_VALID(cw) (cw.errors == CONSTANT_OK)
+#define IS_CONSTANT_VALID(cw) (cw.b.errors == CONSTANT_OK)
 #define CONSTANT_RAW_INDEX(cw) (cw.index)
 
-#define IS_IDENTIFIER_VALID(iw) (iw.errors == IDENTIFIER_OK)
+#define IS_IDENTIFIER_VALID(iw) (iw.b.errors == IDENTIFIER_OK)
 #define IDENTIFIER_RAW_INDEX(iw) (iw.index)
 
 #define CONSTANTS_MAX INDEX_MAX
@@ -179,8 +179,8 @@ typedef enum {
   OP_ACCESS_GET_LONG,    // 2w:   (A, B, C)       -> r[A] = IS_METHOD ? BOUND_METHOD(r[B], RESOLVE_FIELD(r[B], i[C])) : RESOLVE_FIELD(r[B], i[C])
   OP_ACCESS_SET,         // w:    (p, a, b, c)    -> RESOLVE_FIELD_STRICTLY(r[a], i[c]) = p ? k[b] : r[b]
   OP_ACCESS_SET_LONG,    // 2w:   (p, A, B, C)    -> RESOLVE_FIELD_STRICTLY(r[A], i[C]) = p ? k[B] : r[B]
-  OP_INVOKE,             // w:    (p, a, b, c)    -> r[a] = RESOLVE_METHOD_INTO(r[a], r[a + 1], i[c]); r[a](r[IS_METHOD ? a + 1 : a + 2] ... r[a + b]) 
-  OP_INVOKE_LONG,        // 2w:   (p, A, B, C)    -> r[A] = RESOLVE_METHOD_INTO(r[A], r[A + 1], i[C]); r[a](r[IS_METHOD ? A + 1 : A + 2] ... r[A + B])
+  OP_INVOKE,             // w:    (p, a, b, c)    -> r[a] = RESOLVE_METHOD_INTO(r[a], r[a + 1], i[c]); r[a](r[IS_METHOD ? a + 1 : a + 2] ... r[a + b]); p == 0 ? discard : one result  
+  OP_INVOKE_LONG,        // 2w:   (p, A, B, C)    -> r[A] = RESOLVE_METHOD_INTO(r[A], r[A + 1], i[C]); r[a](r[IS_METHOD ? A + 1 : A + 2] ... r[A + B]); p == 0 ? discard : one result
   OP_NOT,                // w:    (p, a', b')     -> r[a'] = p == 0 ? !r[b'] : !k[b'] 
   OP_NOT_LONG,           // 2w:   (p, A, B)       -> r[A] = p == 0 ? !r[B] : !k[B]
   OP_NEGATE,             // w:    (p, a', b')     -> r[a'] = p == 0 ? -r[b'] : -k[b']
@@ -212,7 +212,7 @@ typedef enum {
 
 ARRAY_DECLARE(code, word)
 ARRAY_DECLARE(source_info, ok_line_info_repeated)
-ARRAY_DECLARE(identifiers, string)
+ARRAY_DECLARE(identifiers, object_string*)
 
 // word
 
@@ -364,7 +364,7 @@ bool chunk_write_word(chunk* p_chunk, const word p_word, const ok_line_info p_li
 bool chunk_write_2words(chunk* p_chunk, const word p_word1, const word p_word2, const ok_line_info p_line_info);
 bool chunk_write_word2(chunk* p_chunk, const word2 p_words, const ok_line_info p_line_info);
 
-identifier chunk_add_identifier(chunk* p_chunk, const ok_string_view p_identifier, const ok_line_info p_line_info);
+identifier chunk_add_identifier(chunk* p_chunk, const object_string* p_identifier, const ok_line_info p_line_info);
 constant chunk_add_constant(chunk* p_chunk, const value p_constant, const ok_line_info p_line_info);
 
 ok_line_info_repeated* chunk_find_line_info(const chunk* p_chunk, const uint32_t p_instruction_index);

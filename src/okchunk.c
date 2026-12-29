@@ -8,8 +8,7 @@
 
 ARRAY_DEFINE(code, word, ARRAY_DEFAULT_TYPE_DEINIT)
 ARRAY_DEFINE(source_info, ok_line_info_repeated, ARRAY_DEFAULT_TYPE_DEINIT)
-#define IDENTIFIERS_DEINIT(str, userdata) string_deinit((str), (allocators*)(userdata))
-ARRAY_DEFINE(identifiers, string, IDENTIFIERS_DEINIT)
+ARRAY_DEFINE(identifiers, object_string*, ARRAY_DEFAULT_TYPE_DEINIT)
 
 bool source_info_write(source_info* p_source_info, const ok_line_info_repeated p_line_info) {
   if (p_source_info->count == 0) {
@@ -68,28 +67,23 @@ bool chunk_write_word2(chunk* p_chunk, const word2 p_words, const ok_line_info p
 index_wrapper chunk_add_constant(chunk* p_chunk, const value p_constant, const ok_line_info p_line_info) {
   (void)p_line_info;
   if (p_chunk->constants.count >= CONSTANTS_MAX) {
-    return (index_wrapper){0, 0, CONSTANT_OVERFLOW};
+    return (index_wrapper){0, {0}, {CONSTANT_OVERFLOW}};
   }
   if (!value_array_append(&p_chunk->constants, p_constant)) {
-    return (index_wrapper){0, 0, CONSTANT_ALLOCATION_FAILED};
+    return (index_wrapper){0, {0}, {CONSTANT_ALLOCATION_FAILED}};
   }
-  return (index_wrapper){p_chunk->constants.count - 1, 0, CONSTANT_OK};
+  return (index_wrapper){p_chunk->constants.count - 1, {0}, {CONSTANT_OK}};
 }
 
-index_wrapper chunk_add_identifier(chunk* p_chunk, const ok_string_view p_identifier, const ok_line_info p_line_info) {
+index_wrapper chunk_add_identifier(chunk* p_chunk, const object_string* p_identifier, const ok_line_info p_line_info) {
   (void)p_line_info;
   if (p_chunk->identifiers.count >= IDENTIFIERS_MAX) {
-    return (index_wrapper){0, 0, IDENTIFIER_OVERFLOW};
+    return (index_wrapper){0, {0}, {IDENTIFIER_OVERFLOW}};
   }
-  string owned = create_string_from_string_view(p_identifier, p_chunk->alloc);
-  if (owned.chars == NULL) {
-    return (index_wrapper){0, 0, IDENTIFIER_ALLOCATION_FAILED};
+  if (!identifiers_append(&p_chunk->identifiers, p_identifier)) {
+    return (index_wrapper){0, {0}, {IDENTIFIER_ALLOCATION_FAILED}};
   }
-  if (!identifiers_append(&p_chunk->identifiers, owned)) {
-    string_deinit(&owned, p_chunk->alloc);
-    return (index_wrapper){0, 0, IDENTIFIER_ALLOCATION_FAILED};
-  }
-  return (index_wrapper){p_chunk->identifiers.count - 1, 0, IDENTIFIER_OK};
+  return (index_wrapper){p_chunk->identifiers.count - 1, {0}, {IDENTIFIER_OK}};
 }
 
 ok_line_info_repeated* chunk_find_line_info(const chunk* p_chunk, const uint32_t p_instruction_index) {

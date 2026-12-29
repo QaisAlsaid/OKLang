@@ -25,7 +25,7 @@
   void name##_deinit(name* p_array);                                                                                   \
   void name##_free_storage(name* p_array);                                                                             \
   bool name##_grow(name* p_array, const size_t p_new_capacity);                               /* false: oom */         \
-  bool name##_append(name* p_array, type p_element);                                          /* false: oom */         \
+  bool name##_append(name* p_array, const type p_element);                                    /* false: oom */         \
   bool name##_append_n(name* p_array, const type* p_elements, const size_t p_elements_count); /* false: oom */         \
                                                                                                                        \
   /* [p_first, p_last) */                                                                                              \
@@ -86,14 +86,14 @@
     return new_cap != 0 && name##_grow(p_array, new_cap);                                                              \
   }                                                                                                                    \
                                                                                                                        \
-  bool name##_append(name* p_array, type p_element) {                                                                  \
+  bool name##_append(name* p_array, const type p_element) {                                                            \
     if (p_array->count >= p_array->max_elements) {                                                                     \
       return false;                                                                                                    \
     }                                                                                                                  \
     if (!name##_ensure(p_array, p_array->count + 1)) {                                                                 \
       return false;                                                                                                    \
     }                                                                                                                  \
-    p_array->data[p_array->count++] = p_element;                                                                       \
+    memcpy(p_array->data + p_array->count++, &p_element, sizeof(type));                                                \
     return true;                                                                                                       \
   }                                                                                                                    \
                                                                                                                        \

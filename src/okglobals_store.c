@@ -47,7 +47,7 @@ void globals_store_deinit(globals_store* p_globals) {
 }
 
 global_id globals_store_add(globals_store* p_store, const ok_string_view p_identifier, global_flags p_flags) {
-  global_id glob_id = {.index = 0, .errors = GLOBAL_OK, .flags = GLOBAL_FLAG_NONE};
+  global_id glob_id = {.index = 0, {GLOBAL_OK}, {GLOBAL_FLAG_NONE}};
 
   {
     global_id* glob = globals_table_get(&p_store->table, p_identifier);
@@ -57,25 +57,25 @@ global_id globals_store_add(globals_store* p_store, const ok_string_view p_ident
   }
 
   if (p_store->global_values.count >= GLOBAL_MAX) {
-    glob_id.errors = GLOBAL_OVERFLOW;
+    glob_id.b.errors = GLOBAL_OVERFLOW;
     return glob_id;
   }
   if (!global_values_append(&p_store->global_values, NULL_AS_VALUE())) {
-    glob_id.errors = GLOBAL_ALLOCATION_FAILED;
+    glob_id.b.errors = GLOBAL_ALLOCATION_FAILED;
     return glob_id;
   }
   // the value slot is the position just appended (count - 1): count was already incremented
-  global global = {p_store->global_values.count - 1, p_flags, GLOBAL_OK};
+  global global = {p_store->global_values.count - 1, {p_flags}, {GLOBAL_OK}};
   if (!global_descriptors_append(&p_store->global_descriptors, global)) {
     global_values_pop(&p_store->global_values);
-    glob_id.errors = GLOBAL_ALLOCATION_FAILED;
+    glob_id.b.errors = GLOBAL_ALLOCATION_FAILED;
     return glob_id;
   }
   glob_id.index = p_store->global_descriptors.count - 1;
   if (!globals_table_set(&p_store->table, p_identifier, glob_id)) {
     global_values_pop(&p_store->global_values);
     global_descriptors_pop(&p_store->global_descriptors);
-    glob_id.errors = GLOBAL_ALLOCATION_FAILED;
+    glob_id.b.errors = GLOBAL_ALLOCATION_FAILED;
     return glob_id;
   }
   return glob_id;
@@ -88,6 +88,6 @@ global_id globals_store_get(globals_store* p_store, const ok_string_view p_ident
       return *glob;
     }
   }
-  global_id glob = {.index = 0, .flags = GLOBAL_FLAG_NONE, .errors = GLOBAL_UNDEFINED};
+  global_id glob = {0, {GLOBAL_FLAG_NONE}, {GLOBAL_UNDEFINED}};
   return glob;
 }

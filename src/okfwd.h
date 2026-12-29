@@ -5,6 +5,8 @@
 
 typedef struct allocators allocators;
 typedef struct object object;
+typedef struct object_type object_type;
+typedef struct object_string object_string;
 typedef struct chunk chunk;
 typedef struct gc gc;
 typedef struct object_store object_store;

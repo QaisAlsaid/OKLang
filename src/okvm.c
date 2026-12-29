@@ -15,6 +15,7 @@
 #include "okgc.h"
 #include "okglobals_store.h"
 #include "okobject.h"
+#include "okobject_store.h"
 #include "okutils.h"
 
 #define STACK_SIZE 256
@@ -898,6 +899,168 @@ static inline interpret_result top_level_return(register_file* p_registers, call
   return result;
 }
 
+static inline bool call_native_raw(
+    vm* p_vm, execution_state* p_exe, ok_native_fn p_fn, uint16_t p_argc, const value* p_args, value* p_out) {
+  p_exe->native_call_depth++;
+  value result = p_fn(p_vm->ok, p_argc, p_args);
+  p_exe->native_call_depth--;
+
+  if (p_exe->native_has_error) {
+    runtime_error(p_vm, "%s", p_exe->native_error_message.chars);
+    p_exe->native_has_error = false;
+    string_deinit(&p_exe->native_error_message, p_vm->alloc);
+    return false;
+  }
+  if (p_exe->error_pending) {
+    return false;
+  }
+  *p_out = result;
+  return true;
+}
+
+inline static interpret_result
+perform_access_get(vm* p_vm, call_frame* p_frame, register_file* p_reg, uint16_t p_a, uint16_t p_b, uint16_t p_c) {
+  object_string* name = p_frame->closure->function->chunk.identifiers.data[p_c];
+  value rec = p_reg->array.data[p_frame->registers_base + p_b];
+  if (IS_VALUE_TYPE(rec)) {
+    object_type* desc = VALUE_AS_TYPE(rec);
+    member* m = member_map_get(&desc->members, name);
+    if (m == NULL || m->a.kind != MEMBER_KIND_METHOD) {
+      runtime_error(p_vm, "type '%s' has no function '%s'.", desc->name->string.chars, name->string.chars);
+      return (interpret_result){RUNTIME_ERROR, NULL_AS_VALUE()};
+    }
+    p_reg->array.data[p_frame->registers_base + p_a] = desc->methods.data[m->index];
+    return (interpret_result){.status = RUNTIME_OK};
+  }
+  object_type* desc = object_store_get_type(p_vm->objects_store, rec);
+  member* m = member_map_get(&desc->members, name);
+  if (m == NULL) {
+    runtime_error(p_vm, "type '%s' has no property '%s'.", desc->name->string.chars, name->string.chars);
+    return (interpret_result){RUNTIME_ERROR, NULL_AS_VALUE()};
+  }
+  if (m->a.kind == MEMBER_KIND_PROPERTY) {
+    // TODO
+    CRASH_MSG(false, "unimplemented.");
+    return (interpret_result){RUNTIME_ERROR, NULL_AS_VALUE()};
+  }
+  if (m->a.kind == MEMBER_KIND_NATIVE_PROPERTY) {
+    value result = NULL_AS_VALUE();
+    if (!call_native_raw(
+            p_vm, p_vm->current_execution_state, desc->native_properties.data[m->index].getter, 1, &rec, &result)) {
+      return (interpret_result){RUNTIME_ERROR, NULL_AS_VALUE()};
+    }
+    p_frame = &p_vm->current_execution_state->call_stack.data[p_vm->current_execution_state->call_stack.count - 1];
+    p_reg = &p_vm->current_execution_state->registers;
+    p_reg->array.data[p_frame->registers_base + p_a] = result;
+    return (interpret_result){.status = RUNTIME_OK};
+  }
+  value method = desc->methods.data[m->index];
+  object_specs s = {p_vm->alloc, p_vm->objects_store};
+  object_armed_method* armed = create_object_armed_method(rec, method, &s);
+  if (armed == NULL) {
+    runtime_error(p_vm, "out of memory: failed to arm method.");
+    return (interpret_result){RUNTIME_ERROR, NULL_AS_VALUE()};
+  }
+  p_reg->array.data[p_frame->registers_base + p_a] = OBJECT_AS_VALUE(armed);
+  return (interpret_result){.status = RUNTIME_OK};
+}
+
+inline static interpret_result
+perform_access_set(vm* p_vm, call_frame* p_frame, register_file* p_reg, uint16_t p_a, uint16_t p_c, value p_rhs) {
+  object_string* name = p_frame->closure->function->chunk.identifiers.data[p_c];
+  value rec = p_reg->array.data[p_frame->registers_base + p_a];
+  if (IS_VALUE_TYPE(rec)) {
+    runtime_error(p_vm, "invalid assignment to complete type.");
+    return (interpret_result){RUNTIME_ERROR, NULL_AS_VALUE()};
+  }
+  object_type* desc = object_store_get_type(p_vm->objects_store, rec);
+  member* m = member_map_get(&desc->members, name);
+  if (m == NULL) {
+    runtime_error(p_vm, "type '%s' has no property '%s'.", desc->name->string.chars, name->string.chars);
+    return (interpret_result){RUNTIME_ERROR, NULL_AS_VALUE()};
+  }
+  if (m->a.kind == MEMBER_KIND_PROPERTY) {
+    // TODO
+    CRASH_MSG(false, "unimplemented.");
+    return (interpret_result){RUNTIME_ERROR, NULL_AS_VALUE()};
+  }
+  if (m->a.kind == MEMBER_KIND_NATIVE_PROPERTY) {
+    ok_native_fn setter = desc->native_properties.data[m->index].setter;
+    if ((m->b.flags & MEMBER_FLAG_READ_ONLY) != 0 || setter == NULL) {
+      runtime_error(p_vm,
+                    "invalid assignment to readonly property '%s' on type '%s'.",
+                    name->string.chars,
+                    desc->name->string.chars);
+      return (interpret_result){RUNTIME_ERROR, NULL_AS_VALUE()};
+    }
+    value result = NULL_AS_VALUE();
+    value args[2] = {rec, p_rhs};
+    if (!call_native_raw(p_vm, p_vm->current_execution_state, setter, 2, args, &result)) {
+      return (interpret_result){RUNTIME_ERROR, NULL_AS_VALUE()};
+    }
+    p_frame = &p_vm->current_execution_state->call_stack.data[p_vm->current_execution_state->call_stack.count - 1];
+    p_reg = &p_vm->current_execution_state->registers;
+    // p_reg->array.data[p_frame->registers_base + p_a] = result;
+    return (interpret_result){.status = RUNTIME_OK};
+  }
+  runtime_error(p_vm, "invalid assignment to method '%s' on type '%s'.", name->string.chars, desc->name->string.chars);
+  return (interpret_result){RUNTIME_ERROR, NULL_AS_VALUE()};
+}
+
+inline static interpret_result
+invoke(vm* p_vm, call_frame* p_frame, register_file* p_reg, uint16_t p_a, uint16_t p_b, uint16_t p_c, uint8_t p_keep) {
+  object_string* name = p_frame->closure->function->chunk.identifiers.data[p_c];
+  value rec = p_reg->array.data[p_frame->registers_base + p_a + 1];
+  bool self = false;
+  value callee = NULL_AS_VALUE();
+  if (IS_VALUE_TYPE(rec)) {
+    object_type* desc = VALUE_AS_TYPE(rec);
+    member* m = member_map_get(&desc->members, name);
+    if (m == NULL || m->a.kind != MEMBER_KIND_METHOD) {
+      runtime_error(p_vm, "type '%s' has no function '%s'.", desc->name->string.chars, name->string.chars);
+      return (interpret_result){RUNTIME_ERROR, NULL_AS_VALUE()};
+    }
+    callee = desc->methods.data[m->index];
+  } else {
+    object_type* desc = object_store_get_type(p_vm->objects_store, rec);
+    member* m = member_map_get(&desc->members, name);
+    if (m == NULL) {
+      runtime_error(p_vm, "type '%s' has no property '%s'.", desc->name->string.chars, name->string.chars);
+      return (interpret_result){RUNTIME_ERROR, NULL_AS_VALUE()};
+    }
+    if (m->a.kind == MEMBER_KIND_METHOD) {
+      callee = desc->methods.data[m->index];
+      self = true;
+    } else if (m->a.kind == MEMBER_KIND_PROPERTY) {
+      // TODO:
+      // callee = VALUE_AS_RECORD(rec)->fields[m->index];
+      // self = false;
+      CRASH_MSG(false, "unimplemented.");
+      return (interpret_result){.status = RUNTIME_ERROR};
+    } else {
+      if (!call_native_raw(
+              p_vm, p_vm->current_execution_state, desc->native_properties.data[m->index].getter, 1, &rec, &callee)) {
+        return (interpret_result){RUNTIME_ERROR, NULL_AS_VALUE()};
+      }
+      p_frame = &p_vm->current_execution_state->call_stack.data[p_vm->current_execution_state->call_stack.count - 1];
+      p_reg = &p_vm->current_execution_state->registers;
+    }
+  }
+  p_reg->array.data[p_frame->registers_base + p_a] = callee;
+  if (self) {
+    p_b += 1;
+  } else if (p_b > 0) {
+    memmove(p_reg->array.data + p_frame->registers_base + p_a + 1,
+            p_reg->array.data + p_frame->registers_base + p_a + 2,
+            sizeof(value) * p_b);
+    p_reg->array.data[p_frame->registers_base + p_a + p_b + 1] = NULL_AS_VALUE();
+  }
+  if (!call_value(p_vm, p_vm->current_execution_state, p_reg, p_frame->registers_base, p_a, p_b, p_keep)) {
+    return (interpret_result){RUNTIME_ERROR, NULL_AS_VALUE()};
+  }
+  return (interpret_result){.status = RUNTIME_OK};
+}
+
 interpret_result run_until(vm* p_vm, uint32_t p_call_depth) {
   execution_state* exe = p_vm->current_execution_state;
   call_frame* frame = &exe->call_stack.data[exe->call_stack.count - 1];
@@ -906,6 +1069,11 @@ interpret_result run_until(vm* p_vm, uint32_t p_call_depth) {
   register word* ip = frame->ip;
 #define READ_WORD() (*ip++)
 #define JOIN_WORD(instruction) (((word2)READ_WORD() << 32u) | (word2)(instruction))
+#define SYNC()                                                                                                         \
+  exe = p_vm->current_execution_state;                                                                                 \
+  reg = &exe->registers;                                                                                               \
+  frame = &exe->call_stack.data[exe->call_stack.count - 1];                                                            \
+  ip = frame->ip;
 
   for (;;) {
 #if defined(OK_TRACE_EXECUTION)
@@ -1139,10 +1307,7 @@ interpret_result run_until(vm* p_vm, uint32_t p_call_depth) {
         return result;
       }
       // not sure if exe is gonna be modified here or not (resume??) but we set it anyways
-      exe = p_vm->current_execution_state;
-      reg = &exe->registers;
-      frame = &exe->call_stack.data[exe->call_stack.count - 1];
-      ip = frame->ip;
+      SYNC();
       break;
     }
     case OP_RETURN: {
@@ -1302,19 +1467,88 @@ interpret_result run_until(vm* p_vm, uint32_t p_call_depth) {
       object_map* map = create_object_map(reg->array.data + frame->registers_base + B, C, &s);
       if (map == NULL) {
         runtime_error(p_vm, "out of memory: can't allocate map.");
-        interpret_result result = {RUNTIME_ERROR, NULL_AS_VALUE()};
-        return result;
+        return (interpret_result){RUNTIME_ERROR, NULL_AS_VALUE()};
       }
       REG_AT(A) = OBJECT_AS_VALUE(map);
       break;
     }
-    case OP_ACCESS_GET:
-    case OP_ACCESS_GET_LONG:
-    case OP_ACCESS_SET:
-    case OP_ACCESS_SET_LONG:
-    case OP_INVOKE:
+    case OP_ACCESS_GET: {
+      // w:  (a, b, c) -> r[a] = IS_METHOD ? BOUND_METHOD(r[b], RESOLVE_FIELD(r[b], i[c])) : RESOLVE_FIELD(r[b], i[c])
+      const uint8_t a = a_of(instruction);
+      const uint8_t b = b_of(instruction);
+      const uint8_t c = c_of(instruction);
+      const interpret_result result = perform_access_get(p_vm, frame, reg, a, b, c);
+      if (result.status != RUNTIME_OK) {
+        return result;
+      }
+      SYNC();
+      break;
+    }
+    case OP_ACCESS_GET_LONG: {
+      word2 words = JOIN_WORD(instruction);
+      const uint16_t A = A_of(words);
+      const uint16_t B = B_of(words);
+      const uint16_t C = C_of(words);
+      const interpret_result result = perform_access_get(p_vm, frame, reg, A, B, C);
+      if (result.status != RUNTIME_OK) {
+        return result;
+      }
+      SYNC();
+      break;
+    }
+    case OP_ACCESS_SET: {
+      // w:    (p, a, b, c)    -> RESOLVE_FIELD_STRICTLY(r[a], i[c]) = p ? k[b] : r[b]
+      const bool p = p_of(instruction);
+      const uint8_t a = a_of(instruction);
+      const uint8_t b = b_of(instruction);
+      const uint8_t c = c_of(instruction);
+      const interpret_result result = perform_access_set(p_vm, frame, reg, a, c, resolve_operand(frame, reg, b, p));
+      if (result.status != RUNTIME_OK) {
+        return result;
+      }
+      SYNC();
+      break;
+    }
+    case OP_ACCESS_SET_LONG: {
+      word2 words = JOIN_WORD(instruction);
+      const bool p = p_of(words);
+      const uint16_t A = A_of(words);
+      const uint16_t B = B_of(words);
+      const uint16_t C = C_of(words);
+      const interpret_result result = perform_access_set(p_vm, frame, reg, A, C, resolve_operand(frame, reg, B, p));
+      if (result.status != RUNTIME_OK) {
+        return result;
+      }
+      SYNC();
+      break;
+    }
+    case OP_INVOKE: {
+      // w: (p, a, b, c) -> r[a] = RESOLVE_METHOD_INTO(IS_METHOD ? a : a + 1, r[a + 1], i[c]); r[IS_METHOD ? a : a +
+      // 1](r[IS_METHOD ? a + 1 : a + 2] ... r[a
+      // + b]); p == 0 ? discard : one result
+
+      const bool p = p_of(instruction);
+      const uint8_t a = a_of(instruction);
+      const uint8_t b = b_of(instruction);
+      const uint8_t c = c_of(instruction);
+      const interpret_result result = invoke(p_vm, frame, reg, a, b, c, p);
+      if (result.status != RUNTIME_OK) {
+        return result;
+      }
+      SYNC();
+      break;
+    }
     case OP_INVOKE_LONG: {
-      CRASH_MSG(false, "unimplemented yet!");
+      const word2 words = JOIN_WORD(instruction);
+      const bool p = p_of(words);
+      const uint16_t A = A_of(words);
+      const uint16_t B = B_of(words);
+      const uint16_t C = C_of(words);
+      const interpret_result result = invoke(p_vm, frame, reg, A, B, C, p);
+      if (result.status != RUNTIME_OK) {
+        return result;
+      }
+      SYNC();
       break;
     }
     case OP_NOT: {
@@ -1674,6 +1908,22 @@ void runtime_error(vm* p_vm, const char* p_fmt, ...) {
   exe->error_pending = true;
 }
 
+static inline bool grow_register_file(vm* p_vm, register_file* p_reg, size_t p_new_capacity) {
+  if (p_new_capacity > p_reg->array.capacity) {
+    const uint32_t target = p_new_capacity + (p_new_capacity >> 1);
+    const uint32_t new_capacity = target > (uint32_t)UINT16_MAX + 1u ? (uint32_t)UINT16_MAX + 1u : target;
+    const uint32_t initialized_uptill = p_reg->array.capacity;
+    if (!register_array_grow(&p_reg->array, new_capacity)) {
+      runtime_error(p_vm, "out of memory: failed to grow register file.");
+      return false;
+    }
+    for (uint32_t i = initialized_uptill; i < new_capacity; ++i) {
+      p_reg->array.data[i] = NULL_AS_VALUE();
+    }
+  }
+  return true;
+}
+
 static inline bool call(vm* p_vm,
                         execution_state* p_exe,
                         register_file* p_reg,
@@ -1690,18 +1940,8 @@ static inline bool call(vm* p_vm,
     return false;
   }
   const uint32_t frame_top = p_callee + p_closure->function->registers;
-  if (frame_top > p_reg->array.capacity) {
-    // grow with headroom so we do not realloc on every nested call
-    const uint32_t target = frame_top + (frame_top >> 1);
-    const uint32_t new_capacity = target > (uint32_t)UINT16_MAX + 1 ? (uint32_t)UINT16_MAX + 1u : target;
-    const uint32_t initialized_uptill = p_reg->array.capacity;
-    if (!register_array_grow(&p_reg->array, new_capacity)) {
-      runtime_error(p_vm, "out of memory: failed to grow register file.");
-      return false;
-    }
-    for (uint32_t i = initialized_uptill; i < new_capacity; ++i) {
-      p_reg->array.data[i] = NULL_AS_VALUE();
-    }
+  if (!grow_register_file(p_vm, p_reg, frame_top)) {
+    return false;
   }
   {
     uint32_t first_unwritten = p_callee + p_argc + 1;
@@ -1738,26 +1978,16 @@ static inline bool call_native(vm* p_vm,
                   p_argc);
     return false;
   }
-  p_exe->native_call_depth++;
   value args_stash[UINT8_MAX];
   if (p_argc > 0) {
     memcpy(args_stash, p_reg->array.data + p_callee + 1, p_argc * sizeof(value));
   }
-  // TODO: allow multiple
-  value result = p_native->function(p_vm->ok, p_argc, args_stash);
-  p_exe->native_call_depth--;
-  if (p_exe->native_has_error) {
-    runtime_error(p_vm, "%s", p_exe->native_error_message.chars);
-    p_exe->native_has_error = false;
-    string_deinit(&p_exe->native_error_message, p_vm->alloc);
-    return false;
-  }
-  if (p_exe->error_pending) {
+  // TODO: allow multiple?
+  value result;
+  if (!call_native_raw(p_vm, p_exe, p_native->function, p_argc, args_stash, &result)) {
     return false;
   }
   gc_guard_up(p_vm->alloc->gc, result);
-  p_exe->native_has_error = false;
-  string_deinit(&p_exe->native_error_message, p_vm->alloc);
   register_file* reg = &p_exe->registers;
   if (p_exe->call_stack.count > 0) {
     call_frame* caller = &p_exe->call_stack.data[p_exe->call_stack.count - 1];
@@ -1777,6 +2007,7 @@ static bool call_value(vm* p_vm,
                        uint16_t p_callee,
                        uint16_t p_argc,
                        uint32_t p_retc) {
+  ASSERT(p_argc < UINT16_MAX - 1);
   value callee = p_reg->array.data[p_base + p_callee];
   if (!IS_VALUE_STRICTLY_OBJECT(callee)) {
     goto invalid_call;
@@ -1784,10 +2015,26 @@ static bool call_value(vm* p_vm,
   {
     object* obj = VALUE_AS_OBJECT(callee);
     switch (object_get_type(obj)) {
-    case OBJ_CLOSURE:
+    case OBJ_ARMED_METHOD: {
+      object_armed_method* armed = (object_armed_method*)obj;
+      const uint32_t needed = p_callee + p_argc + 2;
+      if (!grow_register_file(p_vm, p_reg, needed)) {
+        return false;
+      }
+      if (p_argc > 0) {
+        memmove(p_reg->array.data + p_callee + 2, p_reg->array.data + p_callee + 1, sizeof(value) * (size_t)p_argc);
+      }
+      p_reg->array.data[p_callee + 1] = armed->receiver;
+      p_reg->array.data[p_callee] = armed->method;
+      p_argc++;
+      return call_value(p_vm, p_exe, p_reg, p_base, p_callee, p_argc, p_retc);
+    }
+    case OBJ_CLOSURE: {
       return call(p_vm, p_exe, p_reg, (object_closure*)obj, p_base + p_callee, p_argc, p_retc);
-    case OBJ_NATIVE_FUNCTION:
+    }
+    case OBJ_NATIVE_FUNCTION: {
       return call_native(p_vm, p_exe, p_reg, (object_native_function*)obj, p_base + p_callee, p_argc, p_retc);
+    }
     default:;
     }
   }

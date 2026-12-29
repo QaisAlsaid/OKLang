@@ -1,0 +1,10 @@
+let m = {};
+
+for let mut i = 0; i < 100000; i = i + 1 {
+  fu get_str() {
+    return "^__^";
+  }
+  m[i] = get_str;
+}
+
+print(m[99]()); // expect: error

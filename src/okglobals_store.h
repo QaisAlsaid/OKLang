@@ -20,7 +20,7 @@ typedef enum {
 } global_error;
 
 #define GLOBAL_MAX INDEX_MAX
-#define IS_GLOBAL_VALID(g) ((g).errors == GLOBAL_OK)
+#define IS_GLOBAL_VALID(g) ((g).b.errors == GLOBAL_OK)
 
 typedef enum {
   GLOBAL_FLAG_NONE = 0,
