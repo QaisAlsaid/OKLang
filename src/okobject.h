@@ -185,7 +185,7 @@ ARRAY_DECLARE(native_property_array, native_property)
 
 typedef enum {
   TYPE_FLAG_INCOMPLETE = 0,
-  TYPE_FLAG_COMPLETE = 1 << 0,
+  TYPE_FLAG_FROZEN = 1 << 0,
   TYPE_FLAG_NATIVE = 1 << 1,
 } type_flags;
 
@@ -200,14 +200,15 @@ struct object_type {
 };
 
 object_type* create_object_type(object_string* p_name, type_flags p_flags, object_specs* p_specs);
+bool object_type_set_ctor(object_type* p_type, uint8_t p_arity, ok_native_fn p_cb);
 bool object_type_add_method(object_type* p_type, object_string* p_name, value p_method, member_flags p_flags);
 bool object_type_add_native_property(object_type* p_type,
                                      object_string* p_name,
                                      native_property p_property,
                                      member_flags p_flags);
 bool object_type_add_property(object_type* p_type, object_string* p_name, uint16_t* p_index, member_flags p_flags);
-bool object_type_is_complete(object_type* p_type);
-void object_type_set_complete(object_type* p_type);
+bool object_type_is_frozen(object_type* p_type);
+void object_type_freeze(object_type* p_type);
 
 typedef struct {
   object object;

@@ -322,7 +322,7 @@ bool object_type_init(object_type* p_type, object_string* p_name, type_flags p_f
   object_init(&p_type->object, OBJ_TYPE);
   p_type->name = p_name;
   p_type->properties_count = 0;
-  p_type->flags = p_flags & ~TYPE_FLAG_COMPLETE;
+  p_type->flags = p_flags & ~TYPE_FLAG_FROZEN;
   member_map_init(&p_type->members, p_specs->alloc, NULL);
   value_array_init(&p_type->methods, p_specs->alloc, NULL);
   native_property_array_init(&p_type->native_properties, p_specs->alloc, NULL);
@@ -343,7 +343,7 @@ void object_type_deinit(object_type* p_type, object_specs* p_specs) {
 #define MEMBERES_MAX UINT16_MAX
 
 bool object_type_add_method(object_type* p_type, object_string* p_name, value p_method, member_flags p_flags) {
-  if (object_type_is_complete(p_type) || p_type->members.count > MEMBERES_MAX - 1) {
+  if (object_type_is_frozen(p_type) || p_type->members.count > MEMBERES_MAX - 1) {
     return false;
   }
   if (member_map_get(&p_type->members, p_name) != NULL || !value_array_append(&p_type->methods, p_method)) {
@@ -361,7 +361,7 @@ bool object_type_add_native_property(object_type* p_type,
                                      object_string* p_name,
                                      native_property p_property,
                                      member_flags p_flags) {
-  if (object_type_is_complete(p_type) || (p_type->flags & OBJ_NATIVE_VALUE) == 0 ||
+  if (object_type_is_frozen(p_type) || (p_type->flags & OBJ_NATIVE_VALUE) == 0 ||
       p_type->members.count > MEMBERES_MAX - 1 || p_property.getter == NULL) {
     return false;
   }
@@ -378,7 +378,7 @@ bool object_type_add_native_property(object_type* p_type,
 }
 
 bool object_type_add_property(object_type* p_type, object_string* p_name, uint16_t* p_index, member_flags p_flags) {
-  if (object_type_is_complete(p_type) || (p_type->flags & OBJ_NATIVE_VALUE) != 0 ||
+  if (object_type_is_frozen(p_type) || (p_type->flags & OBJ_NATIVE_VALUE) != 0 ||
       p_type->members.count > MEMBERES_MAX - 1) {
     return false;
   }
@@ -396,12 +396,12 @@ bool object_type_add_property(object_type* p_type, object_string* p_name, uint16
   return true;
 }
 
-bool object_type_is_complete(object_type* p_type) {
-  return (p_type->flags & TYPE_FLAG_COMPLETE) != 0;
+bool object_type_is_frozen(object_type* p_type) {
+  return (p_type->flags & TYPE_FLAG_FROZEN) == 0;
 }
 
-void object_type_set_complete(object_type* p_type) {
-  p_type->flags |= TYPE_FLAG_COMPLETE & ~TYPE_FLAG_INCOMPLETE;
+void object_type_freeze(object_type* p_type) {
+  p_type->flags |= TYPE_FLAG_FROZEN & ~TYPE_FLAG_INCOMPLETE;
 }
 
 object_type* create_object_type(object_string* p_name, type_flags p_flags, object_specs* p_specs) {
