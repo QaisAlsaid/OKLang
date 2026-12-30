@@ -1,0 +1,32 @@
+print(type.name(num)); // expect: num
+print(type.name(str)); // expect: str
+print(type.name(arr)); // expect: arr
+print(type.name(map)); // expect: map
+print(type.name(fn)); // expect: fn
+print(type.name(type)); // expect: type
+print(type.name(nil)); // expect: nil
+print(type.name(bool)); // expect: bool
+print(type.name(ptr)); // expect: ptr
+
+
+print(num == str); // expect: false
+print(str == str); // expect: true
+
+
+fu is_same(c, b) {
+  return c == b;
+}
+print(is_same(str, str)); // expect: true
+
+print(type.name(type.of(type))); // expect: type
+print(type.name(type.of(1))); // expect: num
+print(type.name(type.of(true))); // expect: bool
+print(type.name(type.of(false))); // expect: bool
+print(type.name(type.of(null))); // expect: nil
+print(type.name(type.of(""))); // expect: str
+print(type.name(type.of([]))); // expect: arr
+print(type.name(type.of({}))); // expect: map
+print(type.name(type.of(fu(){}))); // expect: fn
+print(type.name(type.of(type.of))); // expect: fn
+print(type.name(type.of([].push))); // expect: fn
+print(type.name(type.of(ptr))); // expect: type

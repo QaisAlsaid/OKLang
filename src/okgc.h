@@ -15,6 +15,7 @@
 #include "okarray.h"
 ARRAY_DECLARE(grays, object*)
 ARRAY_DECLARE(roots_free_list, uint32_t)
+#define GC_GUARD_MAX 16
 struct gc {
   size_t allocated_bytes;
   size_t next;
@@ -23,11 +24,12 @@ struct gc {
   object_store* object_store;
   globals_store* globals_store;
   grays grays;
-  value guarded;
+  value guarded[GC_GUARD_MAX];
   value_array roots;
   roots_free_list free_list;
   allocators* alloc;
   allocators raw_alloc_wrapper;
+  uint8_t guarded_count;
   bool is_paused;
   bool is_tracing;
 };
@@ -38,7 +40,7 @@ void gc_deinit(gc* p_gc);
 
 bool gc_collect(gc* p_gc, const size_t p_predict, const size_t p_old);
 bool gc_guard_up(gc* p_gc, value p_value);
-void gc_guard_down(gc* p_gc);
+bool gc_guard_down(gc* p_gc);
 void gc_pause(gc* p_gc);
 void gc_resume(gc* p_gc);
 

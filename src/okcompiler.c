@@ -199,7 +199,7 @@ static void loop_context_deinit(loop_context* p_context, allocators* p_alloc) {
 
 static inline void pop_loop_context(compile_context* p_ctx, allocators* p_alloc) {
   loop_context_deinit(&p_ctx->loop_stack.data[p_ctx->loop_stack.count - 1], p_alloc);
-  ASSERT(loop_stack_pop(&p_ctx->loop_stack));
+  VERIFY(loop_stack_pop(&p_ctx->loop_stack));
 }
 
 static void compile_context_init(compile_context* p_context,
@@ -323,7 +323,7 @@ static bool end_scope(compiler* p_compiler, ast_node* p_author) {
   }
   register_allocator_reset_locals(&ctx->register_allocator, scp->registers_checkpoint);
   scope_deinit(scp, p_compiler->alloc);
-  ASSERT(scopes_pop(&ctx->scopes));
+  VERIFY(scopes_pop(&ctx->scopes));
   return status;
 }
 
@@ -357,7 +357,7 @@ begin_context(compiler* p_compiler, ok_string_view p_name, function_type p_type,
 
 static inline void end_context(compiler* p_compiler) {
   compile_context_deinit(&p_compiler->contexts.data[p_compiler->contexts.count - 1], p_compiler->alloc);
-  ASSERT(compile_contexts_pop(&p_compiler->contexts));
+  VERIFY(compile_contexts_pop(&p_compiler->contexts));
 }
 
 static _register add_local(compiler* p_compiler, const variable_declaration p_declration, ast_node* p_author) {
@@ -627,8 +627,6 @@ constant ensure_constant(compiler* p_compiler, value p_value, ast_node* p_author
 }
 
 constant ensure_string_constant(compiler* p_compiler, const ok_string_view p_str, ast_node* p_author) {
-  ASSERT_MSG(p_str.chars != NULL && ok_string_view_get_length(&p_str) != 0,
-             "invalid property name! this will cause infinite loop in lookup map.");
   compile_context* context = current_context(p_compiler);
   {
     const uint16_t* con = context_strings_get(&context->strings_lookup, p_str);
@@ -656,11 +654,9 @@ constant ensure_string_constant(compiler* p_compiler, const ok_string_view p_str
 }
 
 identifier add_identifier(compiler* p_compiler, const ok_string_view p_identifier, ast_node* p_author) {
-  ASSERT_MSG(p_identifier.chars != NULL && ok_string_view_get_length(&p_identifier) != 0,
-             "invalid property name! this will cause infinite loop in lookup map.");
   chunk* chunk = current_chunk(p_compiler);
   object_specs s = {p_compiler->alloc, p_compiler->objects_store};
-  object_string* str = create_object_string(p_identifier, &s);
+  const object_string* str = create_object_string(p_identifier, &s);
   if (str == NULL) {
     report_oom(p_compiler, p_author);
     return (identifier){.b.error = IDENTIFIER_ALLOCATION_FAILED};
@@ -1466,7 +1462,7 @@ static bool store_access(compiler* p_compiler, access p_access, expression_resul
   if (!materialize_if_not_common(p_compiler, &is_rhs_constant, &p_value.value, p_author)) {
     return false;
   }
-  const bool is_long = p_access.receiver.underlying.index > a_MAX || p_value.value.underlying.index > c_MAX ||
+  const bool is_long = p_access.receiver.underlying.index > a_MAX || p_value.value.underlying.index > b_MAX ||
                        p_access.property.index > c_MAX;
   if (is_long) {
     if (!emit_word2(p_compiler,
@@ -1482,7 +1478,7 @@ static bool store_access(compiler* p_compiler, access p_access, expression_resul
     }
   } else {
     if (!emit_word(p_compiler,
-                   encode_oppabc(OP_ACCESS_SET_LONG,
+                   encode_oppabc(OP_ACCESS_SET,
                                  is_rhs_constant,
                                  p_access.receiver.underlying.index,
                                  p_value.value.underlying.index,
@@ -1902,11 +1898,11 @@ bool compile_for_statement(compiler* p_compiler, ast_for_statement* p_for) {
     return false;
   }
   pop_loop_context(ctx, alloc);
-  ASSERT(end_scope(p_compiler, (ast_node*)p_for));
+  VERIFY(end_scope(p_compiler, (ast_node*)p_for));
   return true;
 fail:
   pop_loop_context(ctx, alloc);
-  ASSERT(end_scope(p_compiler, (ast_node*)p_for));
+  VERIFY(end_scope(p_compiler, (ast_node*)p_for));
   return false;
 
 #undef CTX
@@ -2032,6 +2028,7 @@ static bool compile_prefix_unary_expression(compiler* p_compiler,
                                             _register p_dest,
                                             uint32_t p_requested_count,
                                             expression_result* p_out) {
+  (void)p_requested_count;
   ASSERT(p_requested_count <= 1);
   expression_result rhs;
   if (!compile_expression(p_compiler, p_expression->right, p_dest, 1, &rhs)) {
@@ -2332,6 +2329,7 @@ static bool compile_infix_binary_expression(compiler* p_compiler,
                                             _register p_dest,
                                             uint32_t p_requested_count,
                                             expression_result* p_out) {
+  (void)p_requested_count;
   ASSERT(p_requested_count <= 1);
   if (p_expression->_operator >= OPERATOR_RANGE_LOGICAL_BEGIN &&
       p_expression->_operator <= OPERATOR_RANGE_LOGICAL_END) {
@@ -2407,6 +2405,7 @@ static bool compile_expressions_list(
   }
   *p_args_start = (_register){0, {REGISTER_FLAG_DEVNULL}, {REGISTER_OK}};
   const uint16_t base = regalloc->temp_top;
+  (void)base;
   for (uint32_t i = 0; i < p_list->count; ++i) {
     _register argreg;
     if (!register_allocator_allocate_temp(regalloc, &argreg)) {
@@ -2488,6 +2487,7 @@ static bool compile_array_expression(compiler* p_compiler,
                                      _register p_dest,
                                      uint32_t p_requested_count,
                                      expression_result* p_out) {
+  (void)p_requested_count;
   ASSERT(p_requested_count <= 1);
   _register args_start;
   if (!compile_expressions_list(p_compiler, &p_array->elements, ARRAY_LITERAL_MAX, &args_start, (ast_node*)p_array)) {
@@ -2531,6 +2531,7 @@ static bool compile_map_entries(compiler* p_compiler,
   }
   *p_entries_start = (_register){0, {REGISTER_FLAG_DEVNULL}, {REGISTER_OK}};
   const uint16_t base = regalloc->temp_top;
+  (void)base;
   for (uint32_t i = 0; i < p_list->count; ++i) {
     ast_expression* expr = p_list->data[i];
     ASSERT(expr->node.node_type == AST_MAP_ENTRY_EXPRESSION);
@@ -2574,6 +2575,7 @@ static bool compile_map_expression(compiler* p_compiler,
                                    _register p_dest,
                                    uint32_t p_requested_count,
                                    expression_result* p_out) {
+  (void)p_requested_count;
   ASSERT(p_requested_count <= 1);
   _register args_start;
   if (!compile_map_entries(p_compiler, &p_map->entries, &args_start, (ast_node*)p_map)) {
@@ -2604,6 +2606,7 @@ static bool compile_subscript_expression(compiler* p_compiler,
                                          _register p_dest,
                                          uint32_t p_requested_count,
                                          expression_result* p_out) {
+  (void)p_requested_count;
   ASSERT(p_requested_count <= 1);
   subscript sub = resolve_subscript(p_compiler, p_subscript);
   if (sub.base.error != LOCATION_OK) {
@@ -2649,7 +2652,8 @@ static bool compile_access_expression(compiler* p_compiler,
                                       _register p_dest,
                                       uint32_t p_requested_count,
                                       expression_result* p_out) {
-  ASSERT(p_requested_count == 1);
+  (void)p_requested_count;
+  ASSERT(p_requested_count <= 1);
   access acc = resolve_access(p_compiler, p_access);
   if (acc.receiver.error != LOCATION_OK) {
     return false;
@@ -2704,17 +2708,18 @@ static bool compile_invoke_expression(compiler* p_compiler,
   }
   const uint32_t argc = p_invoke->arguments.count;
   const bool is_long = invoke_base.index > a_MAX || argc > b_MAX || acc.property.index > c_MAX;
+  const bool keep = p_requested_count > 0;
 
   if (is_long) {
     if (!emit_word2(p_compiler,
-                    encode_OPPABCQ(OP_INVOKE_LONG, false, invoke_base.index, argc, acc.property.index, 0),
+                    encode_OPPABCQ(OP_INVOKE_LONG, keep, invoke_base.index, argc, acc.property.index, 0),
                     (ast_node*)p_invoke)) {
       report_oom(p_compiler, (ast_node*)p_invoke);
       return false;
     }
   } else {
     if (!emit_word(p_compiler,
-                   encode_oppabc(OP_CALL, false, invoke_base.index, argc, acc.property.index),
+                   encode_oppabc(OP_INVOKE, keep, invoke_base.index, argc, acc.property.index),
                    (ast_node*)p_invoke)) {
       report_oom(p_compiler, (ast_node*)p_invoke);
       return false;
@@ -2915,7 +2920,7 @@ static bool compile_function_impl(compiler* p_compiler,
 #endif // defined (OK_DEBUG_DUMP_CODE)
 
   compile_context_deinit(function_ctx, p_compiler->alloc);
-  ASSERT(compile_contexts_pop(&p_compiler->contexts));
+  VERIFY(compile_contexts_pop(&p_compiler->contexts));
   const constant kproto =
       add_constant(p_compiler, OBJECT_AS_VALUE(proto), p_author); // it will always cache miss, so just add it diretly
   gc_guard_down(alloc->gc);

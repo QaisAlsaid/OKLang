@@ -19,7 +19,7 @@ void object_store_append(object_store* p_store, struct object* p_object) {
 }
 
 object_type* object_store_get_type(object_store* p_store, value p_value) {
-  if (IS_VALUE_NUMBER(p_value)) {
+  if (IS_VALUE_NUM(p_value)) {
     return p_store->primitives_types[PRIMITIVE_NUM];
   }
   switch (VALUE_TAG(p_value)) {
@@ -27,11 +27,9 @@ object_type* object_store_get_type(object_store* p_store, value p_value) {
     return p_store->primitives_types[PRIMITIVE_INT];
   }
   case TAG_NULL_MASK: {
-    return p_store->primitives_types[PRIMITIVE_NULL];
+    return p_store->primitives_types[PRIMITIVE_NIL];
   }
-  case TAG_TRUE_MASK: {
-    return p_store->primitives_types[PRIMITIVE_BOOL];
-  }
+  case TAG_TRUE_MASK:
   case TAG_FALSE_MASK: {
     return p_store->primitives_types[PRIMITIVE_BOOL];
   }
@@ -41,19 +39,19 @@ object_type* object_store_get_type(object_store* p_store, value p_value) {
   case TAG_OBJECT_MASK: {
     object* obj = VALUE_AS_OBJECT(p_value);
     const uint32_t type = object_get_type(obj);
-    if (type == OBJ_NATIVE_VALUE) {
-      object_type* t = ((object_native_value*)obj)->type;
+    if (type == OBJ_NATIVE_INSTANCE) {
+      object_type* t = ((object_native_instance*)obj)->type;
       if (t != NULL) {
         return t;
       }
-      return p_store->builtin_types[OBJ_NATIVE_VALUE];
+      return p_store->builtin_types[OBJ_NATIVE_INSTANCE];
     }
     // TODO: structs
     ASSERT(type < __OBJ__COUNT__);
     return p_store->builtin_types[type];
   }
   }
-  return NULL;
+  return p_store->builtin_types[OBJ_TYPE];
 }
 
 void object_store_set_primitive(object_store* p_store, const primitive_types p_primitive, object_type* p_type) {

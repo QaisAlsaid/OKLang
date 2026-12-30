@@ -16,12 +16,16 @@ static char* read_file(const char* p_path);
 int main(int argc, char** argv) {
   ok_specs specs = {0};
   ok* ok = ok_create(specs);
+  if (ok == NULL) {
+    fprintf(stderr, "failed to create oklang state.\n");
+    return 1;
+  }
   if (argc == 1) {
     repl(ok);
   } else if (argc == 2) {
     run_file(ok, argv[1]);
   } else {
-    fprintf(stderr, "usage: ok [path]");
+    fprintf(stderr, "usage: ok [path]\n");
   }
   ok_free(ok);
 }

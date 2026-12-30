@@ -44,7 +44,7 @@ bool string_init(string* p_string, const char* p_chars, uint64_t p_length, bool 
   return true;
 fail:
   p_string->chars = NULL;
-  p_string->info = 0;
+  p_string->info = STRING_ERROR;
   return false;
 }
 

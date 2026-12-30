@@ -1,0 +1,12 @@
+let nan = num.nan;
+print(nan); // expect: nan
+print(nan.is_nan()); // expect: true
+print(nan.is_inf()); // expect: false
+print(44.is_nan()); // expect: false
+
+let inf = num.inf;
+print(inf); // expect: inf
+print(inf.is_inf()); // expect: true
+print(inf.is_nan()); // expect: false
+print((-inf).is_inf()); // expect: true
+print(44.is_inf()); // expect: false

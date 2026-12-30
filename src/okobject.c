@@ -58,7 +58,7 @@ void object_set_marked(object* p_object, bool p_marked) {
 static bool object_string_init(object_string* p_object_string, const ok_string_view p_string, object_specs* p_specs) {
   object_init(&p_object_string->object, OBJ_STRING);
   p_object_string->string = create_string_from_string_view(p_string, p_specs->alloc);
-  return p_object_string->string.chars != NULL && p_string.info != 0;
+  return p_object_string->string.chars != NULL && p_string.info != STRING_ERROR;
 }
 
 static void object_string_deinit(object_string* p_object_string, object_specs* p_specs) {
@@ -189,60 +189,82 @@ object_upvalue* create_object_upvalue(uint32_t p_location, object_specs* p_specs
   return object_up;
 }
 
-void object_native_value_init(object_native_value* p_native_value,
-                              void* p_user_data,
-                              ok_native_destructor p_destructor,
-                              ok_native_tracer p_tracer,
-                              object_specs* p_specs) {
+void object_native_instance_init(object_native_instance* p_native_instance,
+                                 object_type* p_type,
+                                 void* p_userdata,
+                                 ok_native_destructor p_destructor,
+                                 ok_native_tracer p_tracer,
+                                 object_specs* p_specs) {
   (void)p_specs;
-  object_init(&p_native_value->object, OBJ_NATIVE_VALUE);
-  p_native_value->user_data = p_user_data;
-  p_native_value->destructor = p_destructor;
-  p_native_value->tracer = p_tracer;
+  object_init(&p_native_instance->object, OBJ_NATIVE_INSTANCE);
+  p_native_instance->type = p_type;
+  p_native_instance->userdata = p_userdata;
+  p_native_instance->destructor = p_destructor;
+  p_native_instance->tracer = p_tracer;
 }
 
-void object_native_value_deinit(object_native_value* p_native_value, object_specs* p_specs) {
+void object_native_instance_deinit(object_native_instance* p_native_instance, object_specs* p_specs) {
   (void)p_specs;
-  if (p_native_value->destructor) {
-    p_native_value->destructor(p_native_value->user_data);
+  if (p_native_instance->destructor) {
+    p_native_instance->destructor(p_native_instance->userdata);
   }
-  p_native_value->user_data = NULL;
-  object_deinit(&p_native_value->object);
+  p_native_instance->userdata = NULL;
+  p_native_instance->type = NULL;
+  object_deinit(&p_native_instance->object);
 }
-object_native_value* create_object_native_value(void* p_user_data,
-                                                ok_native_destructor p_destructor,
-                                                ok_native_tracer p_tracer,
-                                                object_specs* p_specs) {
-  object_native_value* native_value =
-      (object_native_value*)p_specs->alloc->allocate(p_specs->alloc, sizeof(object_native_value));
-  if (native_value == NULL) {
+object_native_instance* create_object_native_instance_allocated(size_t p_size,
+                                                                object_type* p_type,
+                                                                ok_native_destructor p_destructor,
+                                                                ok_native_tracer p_tracer,
+                                                                object_specs* p_specs) {
+  object_native_instance* native_instance =
+      (object_native_instance*)p_specs->alloc->allocate(p_specs->alloc, sizeof(object_native_instance) + p_size);
+  if (native_instance == NULL) {
     return NULL;
   }
-  object_native_value_init(native_value, p_user_data, p_destructor, p_tracer, p_specs);
-  object_store_append(p_specs->store, (object*)native_value);
-  return native_value;
+  void* userdata = (p_size > 0) ? (void*)(native_instance + 1) : NULL;
+  object_native_instance_init(native_instance, p_type, userdata, p_destructor, p_tracer, p_specs);
+  object_store_append(p_specs->store, (object*)native_instance);
+  return native_instance;
+}
+
+object_native_instance* create_object_native_instance_wrapped(void* p_userdata,
+                                                              object_type* p_type,
+                                                              ok_native_destructor p_destructor,
+                                                              ok_native_tracer p_tracer,
+                                                              object_specs* p_specs) {
+  object_native_instance* native_instance =
+      (object_native_instance*)p_specs->alloc->allocate(p_specs->alloc, sizeof(object_native_instance));
+  if (native_instance == NULL) {
+    return NULL;
+  }
+  object_native_instance_init(native_instance, p_type, p_userdata, p_destructor, p_tracer, p_specs);
+  object_store_append(p_specs->store, (object*)native_instance);
+  return native_instance;
 }
 
 void object_native_function_init(object_native_function* p_native_function,
-                                 ok_string_view p_name,
+                                 object_string* p_name,
                                  uint16_t p_arity,
                                  ok_native_fn p_cb,
                                  object_specs* p_specs) {
+  (void)p_specs;
   object_init(&p_native_function->object, OBJ_NATIVE_FUNCTION);
-  p_native_function->name = create_string_from_string_view(p_name, p_specs->alloc);
+  p_native_function->name = p_name;
   p_native_function->arity = p_arity;
   p_native_function->function = p_cb;
 }
 
 void object_native_function_deinit(object_native_function* p_native_function, object_specs* p_specs) {
-  string_deinit(&p_native_function->name, p_specs->alloc);
+  (void)p_specs;
   p_native_function->arity = 0;
   p_native_function->function = NULL;
+  p_native_function->name = NULL;
   object_deinit(&p_native_function->object);
 }
 
 object_native_function*
-create_object_native_function(ok_string_view p_name, uint16_t p_arity, ok_native_fn p_cb, object_specs* p_specs) {
+create_object_native_function(object_string* p_name, uint16_t p_arity, ok_native_fn p_cb, object_specs* p_specs) {
   object_native_function* native_function =
       (object_native_function*)p_specs->alloc->allocate(p_specs->alloc, sizeof(object_native_function));
   if (native_function == NULL) {
@@ -326,6 +348,9 @@ bool object_type_init(object_type* p_type, object_string* p_name, type_flags p_f
   member_map_init(&p_type->members, p_specs->alloc, NULL);
   value_array_init(&p_type->methods, p_specs->alloc, NULL);
   native_property_array_init(&p_type->native_properties, p_specs->alloc, NULL);
+  if (!value_array_append(&p_type->methods, NULL_AS_VALUE())) {
+    return false;
+  }
   return true;
 }
 
@@ -342,14 +367,22 @@ void object_type_deinit(object_type* p_type, object_specs* p_specs) {
 
 #define MEMBERES_MAX UINT16_MAX
 
-bool object_type_add_method(object_type* p_type, object_string* p_name, value p_method, member_flags p_flags) {
+bool object_type_set_ctor(object_type* p_type, value p_ctor) {
+  if (!IS_VALUE_STRICTLY_NIL(p_type->methods.data[0])) {
+    return false;
+  }
+  p_type->methods.data[0] = p_ctor;
+  return true;
+}
+
+bool object_type_attach_fn(object_type* p_type, object_string* p_name, value p_method, member_flags p_flags) {
   if (object_type_is_frozen(p_type) || p_type->members.count > MEMBERES_MAX - 1) {
     return false;
   }
   if (member_map_get(&p_type->members, p_name) != NULL || !value_array_append(&p_type->methods, p_method)) {
     return false;
   }
-  member m = {p_type->methods.count - 1, {MEMBER_KIND_METHOD}, {p_flags}};
+  member m = {p_type->methods.count - 1, {MEMBER_KIND_FN}, {p_flags}};
   if (!member_map_set(&p_type->members, p_name, m)) {
     value_array_pop(&p_type->methods);
     return false;
@@ -357,11 +390,11 @@ bool object_type_add_method(object_type* p_type, object_string* p_name, value p_
   return true;
 }
 
-bool object_type_add_native_property(object_type* p_type,
-                                     object_string* p_name,
-                                     native_property p_property,
-                                     member_flags p_flags) {
-  if (object_type_is_frozen(p_type) || (p_type->flags & OBJ_NATIVE_VALUE) == 0 ||
+bool object_type_attach_native_property(object_type* p_type,
+                                        object_string* p_name,
+                                        native_property p_property,
+                                        member_flags p_flags) {
+  if (object_type_is_frozen(p_type) || (p_type->flags & TYPE_FLAG_NATIVE) == 0 ||
       p_type->members.count > MEMBERES_MAX - 1 || p_property.getter == NULL) {
     return false;
   }
@@ -377,8 +410,8 @@ bool object_type_add_native_property(object_type* p_type,
   return true;
 }
 
-bool object_type_add_property(object_type* p_type, object_string* p_name, uint16_t* p_index, member_flags p_flags) {
-  if (object_type_is_frozen(p_type) || (p_type->flags & OBJ_NATIVE_VALUE) != 0 ||
+bool object_type_attach_property(object_type* p_type, object_string* p_name, uint16_t* p_index, member_flags p_flags) {
+  if (object_type_is_frozen(p_type) || (p_type->flags & TYPE_FLAG_NATIVE) != 0 ||
       p_type->members.count > MEMBERES_MAX - 1) {
     return false;
   }
@@ -397,7 +430,7 @@ bool object_type_add_property(object_type* p_type, object_string* p_name, uint16
 }
 
 bool object_type_is_frozen(object_type* p_type) {
-  return (p_type->flags & TYPE_FLAG_FROZEN) == 0;
+  return (p_type->flags & TYPE_FLAG_FROZEN) != 0;
 }
 
 void object_type_freeze(object_type* p_type) {
@@ -405,15 +438,16 @@ void object_type_freeze(object_type* p_type) {
 }
 
 object_type* create_object_type(object_string* p_name, type_flags p_flags, object_specs* p_specs) {
-  object_type* tp = (object_type*)p_specs->alloc->allocate(p_specs->alloc, sizeof(object_type));
-  if (tp == NULL) {
+  object_type* type = (object_type*)p_specs->alloc->allocate(p_specs->alloc, sizeof(object_type));
+  if (type == NULL) {
     return NULL;
   }
-  if (!object_type_init(tp, p_name, p_flags, p_specs)) {
-    p_specs->alloc->release(p_specs->alloc, tp);
+  if (!object_type_init(type, p_name, p_flags, p_specs)) {
+    p_specs->alloc->release(p_specs->alloc, type);
     return NULL;
   }
-  return tp;
+  object_store_append(p_specs->store, (object*)type);
+  return type;
 }
 
 bool object_armed_method_init(object_armed_method* p_armed, value p_receiver, value p_method, object_specs* p_specs) {
@@ -440,6 +474,7 @@ object_armed_method* create_object_armed_method(value p_receiver, value p_method
   if (!object_armed_method_init(armed, p_receiver, p_method, p_specs)) {
     p_specs->alloc->release(p_specs->alloc, armed);
   }
+  object_store_append(p_specs->store, (object*)armed);
   return armed;
 }
 
@@ -457,8 +492,8 @@ void object_dispatch_deinit(object* p_object, object_specs* p_specs) {
   case OBJ_UPVALUE:
     object_upvalue_deinit((object_upvalue*)p_object, p_specs);
     break;
-  case OBJ_NATIVE_VALUE:
-    object_native_value_deinit((object_native_value*)p_object, p_specs);
+  case OBJ_NATIVE_INSTANCE:
+    object_native_instance_deinit((object_native_instance*)p_object, p_specs);
     break;
   case OBJ_NATIVE_FUNCTION:
     object_native_function_deinit((object_native_function*)p_object, p_specs);
@@ -510,13 +545,13 @@ void object_debug_print(object* p_object) {
     printf("<upvalue %p>", (void*)p_object);
     break;
   }
-  case OBJ_NATIVE_VALUE: {
-    printf("<native value %p>", ((object_native_value*)p_object)->user_data);
+  case OBJ_NATIVE_INSTANCE: {
+    printf("<native instance %p>", ((object_native_instance*)p_object)->userdata);
     break;
   }
   case OBJ_NATIVE_FUNCTION: {
     object_native_function* fu = (object_native_function*)p_object;
-    printf("<native function %s a: %d %p>", fu->name.chars, fu->arity, (void*)(uintptr_t)fu->function);
+    printf("<native function %s a: %d %p>", fu->name->string.chars, fu->arity, (void*)(uintptr_t)fu->function);
     break;
   }
   case OBJ_ARRAY: {

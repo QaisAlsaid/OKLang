@@ -1,0 +1,4 @@
+let s = "hi";
+print(s); // expect: hi
+print(s.len); // expect: 2
+print("".len); // expect: 0

@@ -744,6 +744,7 @@ static ast_expression* parse_access_or_invoke(
       ast_access_expression_deinit(access);
       return NULL;
     }
+    advance(p_parser);
     ast_invoke_expression* invoke = alloc->allocate(alloc, sizeof(ast_invoke_expression));
     if (invoke == NULL) {
       ast_access_expression_deinit(access);

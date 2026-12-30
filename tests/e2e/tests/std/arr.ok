@@ -1,0 +1,19 @@
+let a = [];
+print(a.len); // expect: 0
+a.push(100);
+a.push(200);
+a.push(300);
+
+print(a.len); // expect: 3
+
+for let mut i = 0; i < a.len; i = i + 1 {
+  print(a[i]); 
+  // expect: 100
+  // expect: 200
+  // expect: 300
+}
+
+print(a.pop()); // expect: 300
+print(a.pop()); // expect: 200
+print(a.pop()); // expect: 100
+print(a.len); // expect: 0

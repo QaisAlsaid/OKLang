@@ -7,6 +7,7 @@
 #define STRINGIFY_IMPL(x) #x
 #define STRINGIFY(x) STRINGIFY_IMPL(x)
 
+#if defined(NDEBUG)
 #define ASSERT(x)                                                                                                      \
   do {                                                                                                                 \
     if (!(x)) {                                                                                                        \
@@ -24,6 +25,15 @@
       abort();                                                                                                         \
     }                                                                                                                  \
   } while (0)
+
+#define VERIFY(x) ASSERT(x)
+#define VERIFY_MSG(x, msg) ASSERT_MSG(x, msg)
+#else
+#define ASSERT(x)
+#define ASSERT_MSG(x, msg)
+#define VERIFY(x) ((void)(x))
+#define VERIFY_MSG(x, msg)
+#endif // defined(NDEBUG)
 
 #define CRASH(x)                                                                                                       \
   do {                                                                                                                 \

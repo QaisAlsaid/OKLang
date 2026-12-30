@@ -1,0 +1,15 @@
+let m = {"a": 1, "b": 2};
+
+print(m.len); // expect: 2
+
+print(m.has("a")); // expect: true
+print(m.has("no")); // expect: false
+
+print(m.remove("c")); // expect: false
+
+print(m.remove("b")); // expect: true
+print(m.remove("b")); // expect: false
+
+print(m.len); // expect: 1
+print(m["a"]); // expect: 1
+print(m["b"]); // expect: null

@@ -17,6 +17,7 @@ typedef struct {
 
 #define STRING_LENGTH_MAX UINT56_MAX
 #define STRING_CALCULATE_LENGTH (STRING_LENGTH_MAX + 1) // implies null terminated.
+#define STRING_ERROR (STRING_CALCULATE_LENGTH + 1)
 bool string_init(string* p_string, const char* p_chars, uint64_t p_length, bool p_is_dynamic, allocators* p_alloc);
 void string_deinit(string* p_string,
                    allocators* p_alloc); // mandatory call for deallocation (unless it is a static string).

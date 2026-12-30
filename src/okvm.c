@@ -140,7 +140,7 @@ interpret_result vm_call(vm* p_vm, value p_callee, uint32_t p_argc) {
 }
 
 static inline bool is_falsy(value p_value) {
-  return (IS_VALUE_STRICTLY_BOOL(p_value) && !VALUE_AS_BOOL(p_value)) || IS_VALUE_STRICTLY_NULL(p_value);
+  return (IS_VALUE_STRICTLY_BOOL(p_value) && !VALUE_AS_BOOL(p_value)) || IS_VALUE_STRICTLY_NIL(p_value);
 }
 
 static inline value resolve_operand(call_frame* p_frame, register_file* p_reg, uint16_t p_index, bool p_is_constant) {
@@ -153,7 +153,7 @@ static inline value resolve_operand(call_frame* p_frame, register_file* p_reg, u
 static interpret_result perform_not(vm* p_vm, register_file* p_reg, call_frame* p_frame, uint16_t p_dest, value p_on) {
   const uint32_t base = p_frame->registers_base;
   value on = p_on;
-  if (IS_VALUE_NUMBER(on)) {
+  if (IS_VALUE_NUM(on)) {
     goto invalid;
   }
   if (IS_VALUE_BOOL(on)) {
@@ -180,7 +180,7 @@ static interpret_result
 perform_negate(vm* p_vm, register_file* p_reg, call_frame* p_frame, uint16_t p_dest, value p_on) {
   const uint32_t base = p_frame->registers_base;
   value on = p_on;
-  if (IS_VALUE_NUMBER(on)) {
+  if (IS_VALUE_NUM(on)) {
     on ^= SIGN_BIT; // ultra fast
   } else if (IS_VALUE_INT(on)) {
     on ^= INT_PAYLOAD_SIGN; // INT_AS_VALUE(-VALUE_AS_INT(on));
@@ -207,9 +207,9 @@ perform_negate(vm* p_vm, register_file* p_reg, call_frame* p_frame, uint16_t p_d
 static interpret_result
 perform_index_get(vm* p_vm, register_file* p_reg, call_frame* p_frame, uint16_t p_dest, value p_on, value p_index) {
   const uint32_t base = p_frame->registers_base;
-  if (IS_VALUE_ARRAY(p_on)) {
-    object_array* arr = VALUE_AS_ARRAY(p_on);
-    if (IS_VALUE_NUMBER(p_index)) {
+  if (IS_VALUE_ARR(p_on)) {
+    object_array* arr = VALUE_AS_ARR(p_on);
+    if (IS_VALUE_NUM(p_index)) {
       const double n = VALUE_AS_NUMBER(p_index);
       if (isfinite(n) && trunc(n) == n) {
         const int64_t ni = (uint64_t)n;
@@ -254,9 +254,9 @@ static interpret_result
 perform_index_set(vm* p_vm, register_file* p_reg, call_frame* p_frame, value p_on, value p_index, value p_value) {
   (void)p_reg;
   (void)p_frame;
-  if (IS_VALUE_ARRAY(p_on)) {
-    object_array* arr = VALUE_AS_ARRAY(p_on);
-    if (IS_VALUE_NUMBER(p_index)) {
+  if (IS_VALUE_ARR(p_on)) {
+    object_array* arr = VALUE_AS_ARR(p_on);
+    if (IS_VALUE_NUM(p_index)) {
       const double n = VALUE_AS_NUMBER(p_index);
       if (isfinite(n) && trunc(n) == n) {
         const int64_t ni = (uint64_t)n;
@@ -300,8 +300,8 @@ perform_add(vm* p_vm, register_file* p_reg, call_frame* p_frame, uint16_t p_dest
   const uint32_t base = p_frame->registers_base;
   value lhs = p_lhs;
   value rhs = p_rhs;
-  if (IS_VALUE_NUMBER(lhs)) {
-    if (IS_VALUE_NUMBER(rhs)) {
+  if (IS_VALUE_NUM(lhs)) {
+    if (IS_VALUE_NUM(rhs)) {
       lhs = NUMBER_AS_VALUE(VALUE_AS_NUMBER(lhs) + VALUE_AS_NUMBER(rhs));
     } else if (IS_VALUE_INT(rhs)) {
       lhs = NUMBER_AS_VALUE(VALUE_AS_NUMBER(lhs) + VALUE_AS_INT(rhs));
@@ -316,7 +316,7 @@ perform_add(vm* p_vm, register_file* p_reg, call_frame* p_frame, uint16_t p_dest
   } else if (IS_VALUE_INT(lhs)) {
     if (IS_VALUE_INT(rhs)) {
       lhs = INT_AS_VALUE(VALUE_AS_INT(lhs) + VALUE_AS_INT(rhs));
-    } else if (IS_VALUE_NUMBER(rhs)) {
+    } else if (IS_VALUE_NUM(rhs)) {
       lhs = NUMBER_AS_VALUE(VALUE_AS_INT(lhs) + VALUE_AS_NUMBER(rhs));
     } else if (IS_VALUE_OBJECT(rhs)) {
       goto invalid;
@@ -349,8 +349,8 @@ perform_subtract(vm* p_vm, register_file* p_reg, call_frame* p_frame, uint16_t p
   const uint32_t base = p_frame->registers_base;
   value lhs = p_lhs;
   value rhs = p_rhs;
-  if (IS_VALUE_NUMBER(lhs)) {
-    if (IS_VALUE_NUMBER(rhs)) {
+  if (IS_VALUE_NUM(lhs)) {
+    if (IS_VALUE_NUM(rhs)) {
       lhs = NUMBER_AS_VALUE(VALUE_AS_NUMBER(lhs) - VALUE_AS_NUMBER(rhs));
     } else if (IS_VALUE_INT(rhs)) {
       lhs = NUMBER_AS_VALUE(VALUE_AS_NUMBER(lhs) - VALUE_AS_INT(rhs));
@@ -365,7 +365,7 @@ perform_subtract(vm* p_vm, register_file* p_reg, call_frame* p_frame, uint16_t p
   } else if (IS_VALUE_INT(lhs)) {
     if (IS_VALUE_INT(rhs)) {
       lhs = INT_AS_VALUE(VALUE_AS_INT(lhs) - VALUE_AS_INT(rhs));
-    } else if (IS_VALUE_NUMBER(rhs)) {
+    } else if (IS_VALUE_NUM(rhs)) {
       lhs = NUMBER_AS_VALUE(VALUE_AS_INT(lhs) - VALUE_AS_NUMBER(rhs));
     } else if (IS_VALUE_OBJECT(rhs)) {
       goto invalid;
@@ -398,8 +398,8 @@ perform_multiply(vm* p_vm, register_file* p_reg, call_frame* p_frame, uint16_t p
   const uint32_t base = p_frame->registers_base;
   value lhs = p_lhs;
   value rhs = p_rhs;
-  if (IS_VALUE_NUMBER(lhs)) {
-    if (IS_VALUE_NUMBER(rhs)) {
+  if (IS_VALUE_NUM(lhs)) {
+    if (IS_VALUE_NUM(rhs)) {
       lhs = NUMBER_AS_VALUE(VALUE_AS_NUMBER(lhs) * VALUE_AS_NUMBER(rhs));
     } else if (IS_VALUE_INT(rhs)) {
       lhs = NUMBER_AS_VALUE(VALUE_AS_NUMBER(lhs) * VALUE_AS_INT(rhs));
@@ -414,7 +414,7 @@ perform_multiply(vm* p_vm, register_file* p_reg, call_frame* p_frame, uint16_t p
   } else if (IS_VALUE_INT(lhs)) {
     if (IS_VALUE_INT(rhs)) {
       lhs = INT_AS_VALUE(VALUE_AS_INT(lhs) * VALUE_AS_INT(rhs));
-    } else if (IS_VALUE_NUMBER(rhs)) {
+    } else if (IS_VALUE_NUM(rhs)) {
       lhs = NUMBER_AS_VALUE(VALUE_AS_INT(lhs) * VALUE_AS_NUMBER(rhs));
     } else if (IS_VALUE_OBJECT(rhs)) {
       goto invalid;
@@ -447,8 +447,8 @@ perform_divide(vm* p_vm, register_file* p_reg, call_frame* p_frame, uint16_t p_d
   const uint32_t base = p_frame->registers_base;
   value lhs = p_lhs;
   value rhs = p_rhs;
-  if (IS_VALUE_NUMBER(lhs)) {
-    if (IS_VALUE_NUMBER(rhs)) {
+  if (IS_VALUE_NUM(lhs)) {
+    if (IS_VALUE_NUM(rhs)) {
       if (VALUE_AS_NUMBER(rhs) == 0.0f) {
         goto division_by_zero;
       }
@@ -472,7 +472,7 @@ perform_divide(vm* p_vm, register_file* p_reg, call_frame* p_frame, uint16_t p_d
         goto division_by_zero;
       }
       lhs = INT_AS_VALUE(VALUE_AS_INT(lhs) / VALUE_AS_INT(rhs));
-    } else if (IS_VALUE_NUMBER(rhs)) {
+    } else if (IS_VALUE_NUM(rhs)) {
       if (VALUE_AS_NUMBER(rhs) == 0.0f) {
         goto division_by_zero;
       }
@@ -517,8 +517,8 @@ perform_equal(vm* p_vm, register_file* p_reg, call_frame* p_frame, uint16_t p_de
   const uint32_t base = p_frame->registers_base;
   value lhs = p_lhs;
   value rhs = p_rhs;
-  if (IS_VALUE_NUMBER(lhs)) {
-    if (IS_VALUE_NUMBER(rhs)) {
+  if (IS_VALUE_NUM(lhs)) {
+    if (IS_VALUE_NUM(rhs)) {
       lhs = BOOL_AS_VALUE(VALUE_AS_NUMBER(lhs) == VALUE_AS_NUMBER(rhs));
     } else if (IS_VALUE_INT(rhs)) {
       lhs = BOOL_AS_VALUE(VALUE_AS_NUMBER(lhs) == VALUE_AS_INT(rhs));
@@ -532,7 +532,7 @@ perform_equal(vm* p_vm, register_file* p_reg, call_frame* p_frame, uint16_t p_de
   } else if (IS_VALUE_INT(lhs)) {
     if (IS_VALUE_INT(rhs)) {
       lhs = BOOL_AS_VALUE(VALUE_AS_INT(lhs) == VALUE_AS_INT(rhs));
-    } else if (IS_VALUE_NUMBER(rhs)) {
+    } else if (IS_VALUE_NUM(rhs)) {
       lhs = BOOL_AS_VALUE(VALUE_AS_INT(lhs) == VALUE_AS_NUMBER(rhs));
     } else if (IS_VALUE_OBJECT(rhs)) {
       // TODO
@@ -542,10 +542,10 @@ perform_equal(vm* p_vm, register_file* p_reg, call_frame* p_frame, uint16_t p_de
       goto invalid;
     }
   } else if (IS_VALUE_OBJECT(lhs)) {
-    if (IS_VALUE_STRING(lhs) && IS_VALUE_STRING(rhs)) {
-      lhs = BOOL_AS_VALUE(strncmp(VALUE_AS_STRING(p_lhs)->string.chars,
-                                  VALUE_AS_STRING(p_rhs)->string.chars,
-                                  string_get_length(&VALUE_AS_STRING(p_lhs)->string)) == 0);
+    if (IS_VALUE_STR(lhs) && IS_VALUE_STR(rhs)) {
+      lhs = BOOL_AS_VALUE(strncmp(VALUE_AS_STR(p_lhs)->string.chars,
+                                  VALUE_AS_STR(p_rhs)->string.chars,
+                                  string_get_length(&VALUE_AS_STR(p_lhs)->string)) == 0);
     } else {
       goto invalid;
       // TODO others
@@ -568,8 +568,8 @@ perform_not_equal(vm* p_vm, register_file* p_reg, call_frame* p_frame, uint16_t 
   const uint32_t base = p_frame->registers_base;
   value lhs = p_lhs;
   value rhs = p_rhs;
-  if (IS_VALUE_NUMBER(lhs)) {
-    if (IS_VALUE_NUMBER(rhs)) {
+  if (IS_VALUE_NUM(lhs)) {
+    if (IS_VALUE_NUM(rhs)) {
       lhs = BOOL_AS_VALUE(VALUE_AS_NUMBER(lhs) != VALUE_AS_NUMBER(rhs));
     } else if (IS_VALUE_INT(rhs)) {
       lhs = BOOL_AS_VALUE(VALUE_AS_NUMBER(lhs) != VALUE_AS_INT(rhs));
@@ -583,7 +583,7 @@ perform_not_equal(vm* p_vm, register_file* p_reg, call_frame* p_frame, uint16_t 
   } else if (IS_VALUE_INT(lhs)) {
     if (IS_VALUE_INT(rhs)) {
       lhs = BOOL_AS_VALUE(VALUE_AS_INT(lhs) != VALUE_AS_INT(rhs));
-    } else if (IS_VALUE_NUMBER(rhs)) {
+    } else if (IS_VALUE_NUM(rhs)) {
       lhs = BOOL_AS_VALUE(VALUE_AS_INT(lhs) != VALUE_AS_NUMBER(rhs));
     } else if (IS_VALUE_OBJECT(rhs)) {
       // TODO
@@ -593,10 +593,10 @@ perform_not_equal(vm* p_vm, register_file* p_reg, call_frame* p_frame, uint16_t 
       goto invalid;
     }
   } else if (IS_VALUE_OBJECT(lhs)) {
-    if (IS_VALUE_STRING(lhs) && IS_VALUE_STRING(rhs)) {
-      lhs = BOOL_AS_VALUE(!(strncmp(VALUE_AS_STRING(p_lhs)->string.chars,
-                                    VALUE_AS_STRING(p_rhs)->string.chars,
-                                    string_get_length(&VALUE_AS_STRING(p_lhs)->string)) == 0));
+    if (IS_VALUE_STR(lhs) && IS_VALUE_STR(rhs)) {
+      lhs = BOOL_AS_VALUE(!(strncmp(VALUE_AS_STR(p_lhs)->string.chars,
+                                    VALUE_AS_STR(p_rhs)->string.chars,
+                                    string_get_length(&VALUE_AS_STR(p_lhs)->string)) == 0));
     } else {
       goto invalid;
       // TODO others
@@ -618,8 +618,8 @@ perform_greater(vm* p_vm, register_file* p_reg, call_frame* p_frame, uint16_t p_
   const uint32_t base = p_frame->registers_base;
   value lhs = p_lhs;
   value rhs = p_rhs;
-  if (IS_VALUE_NUMBER(lhs)) {
-    if (IS_VALUE_NUMBER(rhs)) {
+  if (IS_VALUE_NUM(lhs)) {
+    if (IS_VALUE_NUM(rhs)) {
       lhs = BOOL_AS_VALUE(VALUE_AS_NUMBER(lhs) > VALUE_AS_NUMBER(rhs));
     } else if (IS_VALUE_INT(rhs)) {
       lhs = BOOL_AS_VALUE(VALUE_AS_NUMBER(lhs) > VALUE_AS_INT(rhs));
@@ -633,7 +633,7 @@ perform_greater(vm* p_vm, register_file* p_reg, call_frame* p_frame, uint16_t p_
   } else if (IS_VALUE_INT(lhs)) {
     if (IS_VALUE_INT(rhs)) {
       lhs = BOOL_AS_VALUE(VALUE_AS_INT(lhs) > VALUE_AS_INT(rhs));
-    } else if (IS_VALUE_NUMBER(rhs)) {
+    } else if (IS_VALUE_NUM(rhs)) {
       lhs = BOOL_AS_VALUE(VALUE_AS_INT(lhs) > VALUE_AS_NUMBER(rhs));
     } else if (IS_VALUE_OBJECT(rhs)) {
       // TODO
@@ -643,10 +643,10 @@ perform_greater(vm* p_vm, register_file* p_reg, call_frame* p_frame, uint16_t p_
       goto invalid;
     }
   } else if (IS_VALUE_OBJECT(lhs)) {
-    if (IS_VALUE_STRING(lhs) && IS_VALUE_STRING(rhs)) {
-      lhs = BOOL_AS_VALUE(strncmp(VALUE_AS_STRING(p_lhs)->string.chars,
-                                  VALUE_AS_STRING(p_rhs)->string.chars,
-                                  string_get_length(&VALUE_AS_STRING(p_lhs)->string)) > 0);
+    if (IS_VALUE_STR(lhs) && IS_VALUE_STR(rhs)) {
+      lhs = BOOL_AS_VALUE(strncmp(VALUE_AS_STR(p_lhs)->string.chars,
+                                  VALUE_AS_STR(p_rhs)->string.chars,
+                                  string_get_length(&VALUE_AS_STR(p_lhs)->string)) > 0);
     } else {
       goto invalid;
       // TODO others
@@ -673,8 +673,8 @@ perform_less(vm* p_vm, register_file* p_reg, call_frame* p_frame, uint16_t p_des
   const uint32_t base = p_frame->registers_base;
   value lhs = p_lhs;
   value rhs = p_rhs;
-  if (IS_VALUE_NUMBER(lhs)) {
-    if (IS_VALUE_NUMBER(rhs)) {
+  if (IS_VALUE_NUM(lhs)) {
+    if (IS_VALUE_NUM(rhs)) {
       lhs = BOOL_AS_VALUE(VALUE_AS_NUMBER(lhs) < VALUE_AS_NUMBER(rhs));
     } else if (IS_VALUE_INT(rhs)) {
       lhs = BOOL_AS_VALUE(VALUE_AS_NUMBER(lhs) < VALUE_AS_INT(rhs));
@@ -688,7 +688,7 @@ perform_less(vm* p_vm, register_file* p_reg, call_frame* p_frame, uint16_t p_des
   } else if (IS_VALUE_INT(lhs)) {
     if (IS_VALUE_INT(rhs)) {
       lhs = BOOL_AS_VALUE(VALUE_AS_INT(lhs) < VALUE_AS_INT(rhs));
-    } else if (IS_VALUE_NUMBER(rhs)) {
+    } else if (IS_VALUE_NUM(rhs)) {
       lhs = BOOL_AS_VALUE(VALUE_AS_INT(lhs) < VALUE_AS_NUMBER(rhs));
     } else if (IS_VALUE_OBJECT(rhs)) {
       // TODO
@@ -698,10 +698,10 @@ perform_less(vm* p_vm, register_file* p_reg, call_frame* p_frame, uint16_t p_des
       goto invalid;
     }
   } else if (IS_VALUE_OBJECT(lhs)) {
-    if (IS_VALUE_STRING(lhs) && IS_VALUE_STRING(rhs)) {
-      lhs = BOOL_AS_VALUE(strncmp(VALUE_AS_STRING(p_lhs)->string.chars,
-                                  VALUE_AS_STRING(p_rhs)->string.chars,
-                                  string_get_length(&VALUE_AS_STRING(p_lhs)->string)) < 0);
+    if (IS_VALUE_STR(lhs) && IS_VALUE_STR(rhs)) {
+      lhs = BOOL_AS_VALUE(strncmp(VALUE_AS_STR(p_lhs)->string.chars,
+                                  VALUE_AS_STR(p_rhs)->string.chars,
+                                  string_get_length(&VALUE_AS_STR(p_lhs)->string)) < 0);
     } else {
       goto invalid;
       // TODO others
@@ -728,8 +728,8 @@ perform_greater_equal(vm* p_vm, register_file* p_reg, call_frame* p_frame, uint1
   const uint32_t base = p_frame->registers_base;
   value lhs = p_lhs;
   value rhs = p_rhs;
-  if (IS_VALUE_NUMBER(lhs)) {
-    if (IS_VALUE_NUMBER(rhs)) {
+  if (IS_VALUE_NUM(lhs)) {
+    if (IS_VALUE_NUM(rhs)) {
       lhs = BOOL_AS_VALUE(VALUE_AS_NUMBER(lhs) >= VALUE_AS_NUMBER(rhs));
     } else if (IS_VALUE_INT(rhs)) {
       lhs = BOOL_AS_VALUE(VALUE_AS_NUMBER(lhs) >= VALUE_AS_INT(rhs));
@@ -743,7 +743,7 @@ perform_greater_equal(vm* p_vm, register_file* p_reg, call_frame* p_frame, uint1
   } else if (IS_VALUE_INT(lhs)) {
     if (IS_VALUE_INT(rhs)) {
       lhs = BOOL_AS_VALUE(VALUE_AS_INT(lhs) >= VALUE_AS_INT(rhs));
-    } else if (IS_VALUE_NUMBER(rhs)) {
+    } else if (IS_VALUE_NUM(rhs)) {
       lhs = BOOL_AS_VALUE(VALUE_AS_INT(lhs) >= VALUE_AS_NUMBER(rhs));
     } else if (IS_VALUE_OBJECT(rhs)) {
       // TODO
@@ -753,10 +753,10 @@ perform_greater_equal(vm* p_vm, register_file* p_reg, call_frame* p_frame, uint1
       goto invalid;
     }
   } else if (IS_VALUE_OBJECT(lhs)) {
-    if (IS_VALUE_STRING(lhs) && IS_VALUE_STRING(rhs)) {
-      lhs = BOOL_AS_VALUE(strncmp(VALUE_AS_STRING(p_lhs)->string.chars,
-                                  VALUE_AS_STRING(p_rhs)->string.chars,
-                                  string_get_length(&VALUE_AS_STRING(p_lhs)->string)) >= 0);
+    if (IS_VALUE_STR(lhs) && IS_VALUE_STR(rhs)) {
+      lhs = BOOL_AS_VALUE(strncmp(VALUE_AS_STR(p_lhs)->string.chars,
+                                  VALUE_AS_STR(p_rhs)->string.chars,
+                                  string_get_length(&VALUE_AS_STR(p_lhs)->string)) >= 0);
     } else {
       goto invalid;
       // TODO others
@@ -783,8 +783,8 @@ perform_less_equal(vm* p_vm, register_file* p_reg, call_frame* p_frame, uint16_t
   const uint32_t base = p_frame->registers_base;
   value lhs = p_lhs;
   value rhs = p_rhs;
-  if (IS_VALUE_NUMBER(lhs)) {
-    if (IS_VALUE_NUMBER(rhs)) {
+  if (IS_VALUE_NUM(lhs)) {
+    if (IS_VALUE_NUM(rhs)) {
       lhs = BOOL_AS_VALUE(VALUE_AS_NUMBER(lhs) <= VALUE_AS_NUMBER(rhs));
     } else if (IS_VALUE_INT(rhs)) {
       lhs = BOOL_AS_VALUE(VALUE_AS_NUMBER(lhs) <= VALUE_AS_INT(rhs));
@@ -798,7 +798,7 @@ perform_less_equal(vm* p_vm, register_file* p_reg, call_frame* p_frame, uint16_t
   } else if (IS_VALUE_INT(lhs)) {
     if (IS_VALUE_INT(rhs)) {
       lhs = BOOL_AS_VALUE(VALUE_AS_INT(lhs) <= VALUE_AS_INT(rhs));
-    } else if (IS_VALUE_NUMBER(rhs)) {
+    } else if (IS_VALUE_NUM(rhs)) {
       lhs = BOOL_AS_VALUE(VALUE_AS_INT(lhs) <= VALUE_AS_NUMBER(rhs));
     } else if (IS_VALUE_OBJECT(rhs)) {
       // TODO
@@ -808,10 +808,10 @@ perform_less_equal(vm* p_vm, register_file* p_reg, call_frame* p_frame, uint16_t
       goto invalid;
     }
   } else if (IS_VALUE_OBJECT(lhs)) {
-    if (IS_VALUE_STRING(lhs) && IS_VALUE_STRING(rhs)) {
-      lhs = BOOL_AS_VALUE(strncmp(VALUE_AS_STRING(p_lhs)->string.chars,
-                                  VALUE_AS_STRING(p_rhs)->string.chars,
-                                  string_get_length(&VALUE_AS_STRING(p_lhs)->string)) <= 0);
+    if (IS_VALUE_STR(lhs) && IS_VALUE_STR(rhs)) {
+      lhs = BOOL_AS_VALUE(strncmp(VALUE_AS_STR(p_lhs)->string.chars,
+                                  VALUE_AS_STR(p_rhs)->string.chars,
+                                  string_get_length(&VALUE_AS_STR(p_lhs)->string)) <= 0);
     } else {
       goto invalid;
       // TODO others
@@ -925,21 +925,39 @@ perform_access_get(vm* p_vm, call_frame* p_frame, register_file* p_reg, uint16_t
   if (IS_VALUE_TYPE(rec)) {
     object_type* desc = VALUE_AS_TYPE(rec);
     member* m = member_map_get(&desc->members, name);
-    if (m == NULL || m->a.kind != MEMBER_KIND_METHOD) {
-      runtime_error(p_vm, "type '%s' has no function '%s'.", desc->name->string.chars, name->string.chars);
+    if (m == NULL || (m->b.flags & MEMBER_FLAG_STATIC) == 0) {
+      runtime_error(p_vm, "type '%s' has no static member '%s'.", desc->name->string.chars, name->string.chars);
       return (interpret_result){RUNTIME_ERROR, NULL_AS_VALUE()};
     }
-    p_reg->array.data[p_frame->registers_base + p_a] = desc->methods.data[m->index];
+    if (m->a.kind == MEMBER_KIND_NATIVE_PROPERTY) {
+      value result = NULL_AS_VALUE();
+      if (!call_native_raw(
+              p_vm, p_vm->current_execution_state, desc->native_properties.data[m->index].getter, 1, &rec, &result)) {
+        return (interpret_result){RUNTIME_ERROR, NULL_AS_VALUE()};
+      }
+      p_frame = &p_vm->current_execution_state->call_stack.data[p_vm->current_execution_state->call_stack.count - 1];
+      p_reg = &p_vm->current_execution_state->registers;
+      p_reg->array.data[p_frame->registers_base + p_a] = result;
+      return (interpret_result){.status = RUNTIME_OK};
+    }
+    ASSERT(m->a.kind == MEMBER_KIND_FN);
+    object_specs s = {p_vm->alloc, p_vm->objects_store};
+    object_armed_method* armed = create_object_armed_method(rec, desc->methods.data[m->index], &s);
+    if (armed == NULL) {
+      runtime_error(p_vm, "out of memory: failed to arm static function.");
+      return (interpret_result){RUNTIME_ERROR, NULL_AS_VALUE()};
+    }
+    p_reg->array.data[p_frame->registers_base + p_a] = OBJECT_AS_VALUE(armed);
     return (interpret_result){.status = RUNTIME_OK};
   }
+
   object_type* desc = object_store_get_type(p_vm->objects_store, rec);
   member* m = member_map_get(&desc->members, name);
-  if (m == NULL) {
+  if (m == NULL || (m->b.flags & MEMBER_FLAG_STATIC) != 0) {
     runtime_error(p_vm, "type '%s' has no property '%s'.", desc->name->string.chars, name->string.chars);
     return (interpret_result){RUNTIME_ERROR, NULL_AS_VALUE()};
   }
   if (m->a.kind == MEMBER_KIND_PROPERTY) {
-    // TODO
     CRASH_MSG(false, "unimplemented.");
     return (interpret_result){RUNTIME_ERROR, NULL_AS_VALUE()};
   }
@@ -970,23 +988,14 @@ perform_access_set(vm* p_vm, call_frame* p_frame, register_file* p_reg, uint16_t
   object_string* name = p_frame->closure->function->chunk.identifiers.data[p_c];
   value rec = p_reg->array.data[p_frame->registers_base + p_a];
   if (IS_VALUE_TYPE(rec)) {
-    runtime_error(p_vm, "invalid assignment to complete type.");
-    return (interpret_result){RUNTIME_ERROR, NULL_AS_VALUE()};
-  }
-  object_type* desc = object_store_get_type(p_vm->objects_store, rec);
-  member* m = member_map_get(&desc->members, name);
-  if (m == NULL) {
-    runtime_error(p_vm, "type '%s' has no property '%s'.", desc->name->string.chars, name->string.chars);
-    return (interpret_result){RUNTIME_ERROR, NULL_AS_VALUE()};
-  }
-  if (m->a.kind == MEMBER_KIND_PROPERTY) {
-    // TODO
-    CRASH_MSG(false, "unimplemented.");
-    return (interpret_result){RUNTIME_ERROR, NULL_AS_VALUE()};
-  }
-  if (m->a.kind == MEMBER_KIND_NATIVE_PROPERTY) {
+    object_type* desc = VALUE_AS_TYPE(rec);
+    member* m = member_map_get(&desc->members, name);
+    if (m == NULL || (m->b.flags & MEMBER_FLAG_STATIC) == 0 || m->a.kind != MEMBER_KIND_NATIVE_PROPERTY) {
+      runtime_error(p_vm, "invalid assignment to type '%s'.", desc->name->string.chars);
+      return (interpret_result){RUNTIME_ERROR, NULL_AS_VALUE()};
+    }
     ok_native_fn setter = desc->native_properties.data[m->index].setter;
-    if ((m->b.flags & MEMBER_FLAG_READ_ONLY) != 0 || setter == NULL) {
+    if (setter == NULL) {
       runtime_error(p_vm,
                     "invalid assignment to readonly property '%s' on type '%s'.",
                     name->string.chars,
@@ -998,9 +1007,33 @@ perform_access_set(vm* p_vm, call_frame* p_frame, register_file* p_reg, uint16_t
     if (!call_native_raw(p_vm, p_vm->current_execution_state, setter, 2, args, &result)) {
       return (interpret_result){RUNTIME_ERROR, NULL_AS_VALUE()};
     }
-    p_frame = &p_vm->current_execution_state->call_stack.data[p_vm->current_execution_state->call_stack.count - 1];
-    p_reg = &p_vm->current_execution_state->registers;
-    // p_reg->array.data[p_frame->registers_base + p_a] = result;
+    return (interpret_result){.status = RUNTIME_OK};
+  }
+
+  object_type* desc = object_store_get_type(p_vm->objects_store, rec);
+  member* m = member_map_get(&desc->members, name);
+  if (m == NULL || (m->b.flags & MEMBER_FLAG_STATIC) != 0) {
+    runtime_error(p_vm, "type '%s' has no property '%s'.", desc->name->string.chars, name->string.chars);
+    return (interpret_result){RUNTIME_ERROR, NULL_AS_VALUE()};
+  }
+  if (m->a.kind == MEMBER_KIND_PROPERTY) {
+    CRASH_MSG(false, "unimplemented.");
+    return (interpret_result){RUNTIME_ERROR, NULL_AS_VALUE()};
+  }
+  if (m->a.kind == MEMBER_KIND_NATIVE_PROPERTY) {
+    ok_native_fn setter = desc->native_properties.data[m->index].setter;
+    if (setter == NULL) {
+      runtime_error(p_vm,
+                    "invalid assignment to readonly property '%s' on type '%s'.",
+                    name->string.chars,
+                    desc->name->string.chars);
+      return (interpret_result){RUNTIME_ERROR, NULL_AS_VALUE()};
+    }
+    value result = NULL_AS_VALUE();
+    value args[2] = {rec, p_rhs};
+    if (!call_native_raw(p_vm, p_vm->current_execution_state, setter, 2, args, &result)) {
+      return (interpret_result){RUNTIME_ERROR, NULL_AS_VALUE()};
+    }
     return (interpret_result){.status = RUNTIME_OK};
   }
   runtime_error(p_vm, "invalid assignment to method '%s' on type '%s'.", name->string.chars, desc->name->string.chars);
@@ -1016,25 +1049,32 @@ invoke(vm* p_vm, call_frame* p_frame, register_file* p_reg, uint16_t p_a, uint16
   if (IS_VALUE_TYPE(rec)) {
     object_type* desc = VALUE_AS_TYPE(rec);
     member* m = member_map_get(&desc->members, name);
-    if (m == NULL || m->a.kind != MEMBER_KIND_METHOD) {
-      runtime_error(p_vm, "type '%s' has no function '%s'.", desc->name->string.chars, name->string.chars);
+    if (m == NULL || (m->b.flags & MEMBER_FLAG_STATIC) == 0) {
+      runtime_error(p_vm, "type '%s' has no static member '%s'.", desc->name->string.chars, name->string.chars);
       return (interpret_result){RUNTIME_ERROR, NULL_AS_VALUE()};
     }
-    callee = desc->methods.data[m->index];
+    if (m->a.kind == MEMBER_KIND_FN) {
+      callee = desc->methods.data[m->index];
+      self = true;
+    } else {
+      if (!call_native_raw(
+              p_vm, p_vm->current_execution_state, desc->native_properties.data[m->index].getter, 1, &rec, &callee)) {
+        return (interpret_result){RUNTIME_ERROR, NULL_AS_VALUE()};
+      }
+      p_frame = &p_vm->current_execution_state->call_stack.data[p_vm->current_execution_state->call_stack.count - 1];
+      p_reg = &p_vm->current_execution_state->registers;
+    }
   } else {
     object_type* desc = object_store_get_type(p_vm->objects_store, rec);
     member* m = member_map_get(&desc->members, name);
-    if (m == NULL) {
+    if (m == NULL || (m->b.flags & MEMBER_FLAG_STATIC) != 0) {
       runtime_error(p_vm, "type '%s' has no property '%s'.", desc->name->string.chars, name->string.chars);
       return (interpret_result){RUNTIME_ERROR, NULL_AS_VALUE()};
     }
-    if (m->a.kind == MEMBER_KIND_METHOD) {
+    if (m->a.kind == MEMBER_KIND_FN) {
       callee = desc->methods.data[m->index];
       self = true;
     } else if (m->a.kind == MEMBER_KIND_PROPERTY) {
-      // TODO:
-      // callee = VALUE_AS_RECORD(rec)->fields[m->index];
-      // self = false;
       CRASH_MSG(false, "unimplemented.");
       return (interpret_result){.status = RUNTIME_ERROR};
     } else {
@@ -1049,10 +1089,12 @@ invoke(vm* p_vm, call_frame* p_frame, register_file* p_reg, uint16_t p_a, uint16
   p_reg->array.data[p_frame->registers_base + p_a] = callee;
   if (self) {
     p_b += 1;
-  } else if (p_b > 0) {
-    memmove(p_reg->array.data + p_frame->registers_base + p_a + 1,
-            p_reg->array.data + p_frame->registers_base + p_a + 2,
-            sizeof(value) * p_b);
+  } else {
+    if (p_b > 0) {
+      memmove(p_reg->array.data + p_frame->registers_base + p_a + 1,
+              p_reg->array.data + p_frame->registers_base + p_a + 2,
+              sizeof(value) * p_b);
+    }
     p_reg->array.data[p_frame->registers_base + p_a + p_b + 1] = NULL_AS_VALUE();
   }
   if (!call_value(p_vm, p_vm->current_execution_state, p_reg, p_frame->registers_base, p_a, p_b, p_keep)) {
@@ -1477,6 +1519,7 @@ interpret_result run_until(vm* p_vm, uint32_t p_call_depth) {
       const uint8_t a = a_of(instruction);
       const uint8_t b = b_of(instruction);
       const uint8_t c = c_of(instruction);
+      frame->ip = ip;
       const interpret_result result = perform_access_get(p_vm, frame, reg, a, b, c);
       if (result.status != RUNTIME_OK) {
         return result;
@@ -1489,6 +1532,7 @@ interpret_result run_until(vm* p_vm, uint32_t p_call_depth) {
       const uint16_t A = A_of(words);
       const uint16_t B = B_of(words);
       const uint16_t C = C_of(words);
+      frame->ip = ip;
       const interpret_result result = perform_access_get(p_vm, frame, reg, A, B, C);
       if (result.status != RUNTIME_OK) {
         return result;
@@ -1502,6 +1546,7 @@ interpret_result run_until(vm* p_vm, uint32_t p_call_depth) {
       const uint8_t a = a_of(instruction);
       const uint8_t b = b_of(instruction);
       const uint8_t c = c_of(instruction);
+      frame->ip = ip;
       const interpret_result result = perform_access_set(p_vm, frame, reg, a, c, resolve_operand(frame, reg, b, p));
       if (result.status != RUNTIME_OK) {
         return result;
@@ -1515,6 +1560,7 @@ interpret_result run_until(vm* p_vm, uint32_t p_call_depth) {
       const uint16_t A = A_of(words);
       const uint16_t B = B_of(words);
       const uint16_t C = C_of(words);
+      frame->ip = ip;
       const interpret_result result = perform_access_set(p_vm, frame, reg, A, C, resolve_operand(frame, reg, B, p));
       if (result.status != RUNTIME_OK) {
         return result;
@@ -1531,6 +1577,7 @@ interpret_result run_until(vm* p_vm, uint32_t p_call_depth) {
       const uint8_t a = a_of(instruction);
       const uint8_t b = b_of(instruction);
       const uint8_t c = c_of(instruction);
+      frame->ip = ip;
       const interpret_result result = invoke(p_vm, frame, reg, a, b, c, p);
       if (result.status != RUNTIME_OK) {
         return result;
@@ -1544,6 +1591,7 @@ interpret_result run_until(vm* p_vm, uint32_t p_call_depth) {
       const uint16_t A = A_of(words);
       const uint16_t B = B_of(words);
       const uint16_t C = C_of(words);
+      frame->ip = ip;
       const interpret_result result = invoke(p_vm, frame, reg, A, B, C, p);
       if (result.status != RUNTIME_OK) {
         return result;
@@ -1973,7 +2021,7 @@ static inline bool call_native(vm* p_vm,
   if (p_argc != p_native->arity) {
     runtime_error(p_vm,
                   "invalid call to native '%s': expected %d arguments, got: %d.",
-                  p_native->name.chars,
+                  p_native->name->string.chars,
                   p_native->arity,
                   p_argc);
     return false;
@@ -2008,7 +2056,8 @@ static bool call_value(vm* p_vm,
                        uint16_t p_argc,
                        uint32_t p_retc) {
   ASSERT(p_argc < UINT16_MAX - 1);
-  value callee = p_reg->array.data[p_base + p_callee];
+  const uint32_t slot = p_base + p_callee;
+  value callee = p_reg->array.data[slot];
   if (!IS_VALUE_STRICTLY_OBJECT(callee)) {
     goto invalid_call;
   }
@@ -2017,23 +2066,34 @@ static bool call_value(vm* p_vm,
     switch (object_get_type(obj)) {
     case OBJ_ARMED_METHOD: {
       object_armed_method* armed = (object_armed_method*)obj;
-      const uint32_t needed = p_callee + p_argc + 2;
+      const uint32_t needed = slot + p_argc + 2;
       if (!grow_register_file(p_vm, p_reg, needed)) {
         return false;
       }
       if (p_argc > 0) {
-        memmove(p_reg->array.data + p_callee + 2, p_reg->array.data + p_callee + 1, sizeof(value) * (size_t)p_argc);
+        memmove(p_reg->array.data + slot + 2, p_reg->array.data + p_callee + 1, sizeof(value) * (size_t)p_argc);
       }
-      p_reg->array.data[p_callee + 1] = armed->receiver;
-      p_reg->array.data[p_callee] = armed->method;
+      p_reg->array.data[slot + 1] = armed->receiver;
+      p_reg->array.data[slot] = armed->method;
       p_argc++;
       return call_value(p_vm, p_exe, p_reg, p_base, p_callee, p_argc, p_retc);
     }
+    case OBJ_TYPE: {
+      object_type* type = (object_type*)obj;
+      ASSERT(type->methods.count > 0);
+      value ctor = type->methods.data[0];
+      if (IS_VALUE_STRICTLY_NIL(ctor)) {
+        runtime_error(p_vm, "invalid call: type '%s' is not constructible.", type->name->string.chars);
+        return false;
+      }
+      p_reg->array.data[slot] = ctor;
+      return call_value(p_vm, p_exe, p_reg, p_base, p_callee, p_argc, p_retc);
+    }
     case OBJ_CLOSURE: {
-      return call(p_vm, p_exe, p_reg, (object_closure*)obj, p_base + p_callee, p_argc, p_retc);
+      return call(p_vm, p_exe, p_reg, (object_closure*)obj, slot, p_argc, p_retc);
     }
     case OBJ_NATIVE_FUNCTION: {
-      return call_native(p_vm, p_exe, p_reg, (object_native_function*)obj, p_base + p_callee, p_argc, p_retc);
+      return call_native(p_vm, p_exe, p_reg, (object_native_function*)obj, slot, p_argc, p_retc);
     }
     default:;
     }

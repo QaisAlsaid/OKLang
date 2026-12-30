@@ -32,7 +32,10 @@ void gc_init(gc* p_gc, object_store* p_heap, allocators* p_alloc) {
   grays_init(&p_gc->grays, &p_gc->raw_alloc_wrapper, NULL);
   roots_free_list_init(&p_gc->free_list, p_alloc, NULL);
   value_array_init(&p_gc->roots, p_alloc, NULL);
-  p_gc->guarded = NULL_AS_VALUE();
+  for (uint32_t i = 0; i < GC_GUARD_MAX; ++i) {
+    p_gc->guarded[i] = NULL_AS_VALUE();
+  }
+  p_gc->guarded_count = 0;
   p_gc->is_paused = false;
   p_gc->is_tracing = false;
 }
@@ -41,27 +44,34 @@ void gc_deinit(gc* p_gc) {
   grays_deinit(&p_gc->grays);
   roots_free_list_deinit(&p_gc->free_list);
   value_array_deinit(&p_gc->roots);
-  p_gc->guarded = NULL_AS_VALUE();
+  for (uint32_t i = 0; i < GC_GUARD_MAX; ++i) {
+    p_gc->guarded[i] = NULL_AS_VALUE();
+  }
   p_gc->compiler = NULL;
   p_gc->globals_store = NULL;
   p_gc->object_store = NULL;
   p_gc->vm = NULL;
   p_gc->allocated_bytes = 0;
   p_gc->next = GC_INITIAL_THRESHOLD;
+  p_gc->guarded_count = 0;
   p_gc->is_paused = true;
   p_gc->is_tracing = false;
 }
 
 bool gc_guard_up(gc* p_gc, value p_value) {
-  if (!IS_VALUE_STRICTLY_NULL(p_gc->guarded)) {
+  if (p_gc->guarded_count == GC_GUARD_MAX) {
     return false;
   }
-  p_gc->guarded = p_value;
+  p_gc->guarded[p_gc->guarded_count++] = p_value;
   return true;
 }
 
-void gc_guard_down(gc* p_gc) {
-  p_gc->guarded = NULL_AS_VALUE();
+bool gc_guard_down(gc* p_gc) {
+  if (p_gc->guarded_count <= 0) {
+    return false;
+  }
+  p_gc->guarded[p_gc->guarded_count--] = NULL_AS_VALUE();
+  return true;
 }
 
 void gc_pause(gc* p_gc) {
@@ -73,7 +83,7 @@ void gc_resume(gc* p_gc) {
 }
 
 uint32_t gc_root(gc* p_gc, value p_value) {
-  if (IS_VALUE_STRICTLY_NULL(p_value)) {
+  if (IS_VALUE_STRICTLY_NIL(p_value)) {
     return GC_ROOT_HANDLE_INVALID;
   }
   if (p_gc->free_list.count > 0) {
@@ -82,9 +92,13 @@ uint32_t gc_root(gc* p_gc, value p_value) {
     p_gc->roots.data[handle] = p_value;
     return handle;
   }
+  if (!gc_guard_up(p_gc, p_value)) {
+    return GC_ROOT_HANDLE_INVALID;
+  }
   if (!value_array_append(&p_gc->roots, p_value)) {
     return GC_ROOT_HANDLE_INVALID;
   }
+  VERIFY(gc_guard_down(p_gc));
   return p_gc->roots.count - 1;
 }
 
@@ -93,7 +107,7 @@ bool gc_unroot(gc* p_gc, uint32_t p_handle) {
     return false; // out of range or invalid
   }
   value* slot = &p_gc->roots.data[p_handle];
-  if (IS_VALUE_STRICTLY_NULL(*slot)) {
+  if (IS_VALUE_STRICTLY_NIL(*slot)) {
     return false; // double unroot
   }
   *slot = NULL_AS_VALUE();
@@ -165,7 +179,7 @@ bool gc_mark_value(gc* p_gc, value p_value) {
 static bool mark_roots(gc* p_gc) {
   for (uint32_t i = 0; i < p_gc->roots.count; ++i) {
     value v = p_gc->roots.data[i];
-    if (IS_VALUE_STRICTLY_NULL(v)) {
+    if (IS_VALUE_STRICTLY_NIL(v)) {
       continue;
     }
     if (!mark_value(p_gc, v)) {
@@ -245,8 +259,10 @@ static bool mark(gc* p_gc) {
   if (p_gc->globals_store != NULL && !mark_globals_store(p_gc)) {
     return false;
   }
-  if (!mark_value(p_gc, p_gc->guarded)) {
-    return false;
+  for (uint8_t i = 0; i < p_gc->guarded_count; ++i) {
+    if (!mark_value(p_gc, p_gc->guarded[i])) {
+      return false;
+    }
   }
   return true;
 }
@@ -394,10 +410,20 @@ static bool trace_object(gc* p_gc, object* p_object) {
     }
     break;
   }
-  case OBJ_NATIVE_VALUE: {
-    object_native_value* native = (object_native_value*)p_object;
+  case OBJ_NATIVE_FUNCTION: {
+    object_native_function* fn = (object_native_function*)p_object;
+    if (!mark_object(p_gc, (object*)fn->name)) {
+      return false;
+    }
+    break;
+  }
+  case OBJ_NATIVE_INSTANCE: {
+    object_native_instance* native = (object_native_instance*)p_object;
+    if (!mark_object(p_gc, (object*)native->type)) {
+      return false;
+    }
     if (native->tracer) {
-      if (!native->tracer(p_gc->vm->ok, native->user_data)) {
+      if (!native->tracer(p_gc->vm->ok, native->userdata)) {
         return false;
       }
     }

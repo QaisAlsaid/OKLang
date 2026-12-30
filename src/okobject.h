@@ -20,23 +20,25 @@
 
 #define OBJECT_TYPE(value) object_get_type(VALUE_AS_OBJECT(value))
 
-#define IS_VALUE_STRING(value) value_is_object_type(value, OBJ_STRING)
+#define IS_VALUE_STR(value) value_is_object_type(value, OBJ_STRING)
 #define IS_VALUE_FUNCTION(value) value_is_object_type(value, OBJ_FUNCTION)
 #define IS_VALUE_CLOSURE(value) value_is_object_type(value, OBJ_CLOSURE)
 #define IS_VALUE_UPVALUE(value) value_is_object_type(value, OBJ_UPVALUE)
-#define IS_VALUE_NATIVE_VALUE(value) value_is_object_type(value, OBJ_NATIVE_VALUE)
+#define IS_VALUE_NATIVE_INSTANCE(value) value_is_object_type(value, OBJ_NATIVE_INSTANCE)
 #define IS_VALUE_NATIVE_FUNCTION(value) value_is_object_type(value, OBJ_NATIVE_FUNCTION)
-#define IS_VALUE_ARRAY(value) value_is_object_type(value, OBJ_ARRAY)
+#define IS_VALUE_ARR(value) value_is_object_type(value, OBJ_ARRAY)
 #define IS_VALUE_MAP(value) value_is_object_type(value, OBJ_MAP)
 #define IS_VALUE_TYPE(value) value_is_object_type(value, OBJ_TYPE)
 
-#define VALUE_AS_STRING(value) ((object_string*)VALUE_AS_OBJECT(value))
+#define IS_VALUE_FN(value) value_is_fn(value)
+
+#define VALUE_AS_STR(value) ((object_string*)VALUE_AS_OBJECT(value))
 #define VALUE_AS_FUNCTION(value) ((object_function*)VALUE_AS_OBJECT(value))
 #define VALUE_AS_CLOSURE(value) ((object_closure*)VALUE_AS_OBJECT(value))
 #define VALUE_AS_UPVALUE(value) ((object_upvalue*)VALUE_AS_OBJECT(value))
-#define VALUE_AS_NATIVE_VALUE(value) ((object_native_type*)VALUE_AS_OBJECT(value))
+#define VALUE_AS_NATIVE_INSTANCE(value) ((object_native_instance*)VALUE_AS_OBJECT(value))
 #define VALUE_AS_NATIVE_FUNCTION(value) ((object_native_function*)VALUE_AS_OBJECT(value))
-#define VALUE_AS_ARRAY(value) ((object_array*)VALUE_AS_OBJECT(value))
+#define VALUE_AS_ARR(value) ((object_array*)VALUE_AS_OBJECT(value))
 #define VALUE_AS_MAP(value) ((object_map*)VALUE_AS_OBJECT(value))
 #define VALUE_AS_TYPE(value) ((object_type*)VALUE_AS_OBJECT(value))
 
@@ -50,7 +52,7 @@ typedef enum {
   OBJ_FUNCTION,
   OBJ_CLOSURE,
   OBJ_UPVALUE,
-  OBJ_NATIVE_VALUE,
+  OBJ_NATIVE_INSTANCE,
   OBJ_NATIVE_FUNCTION,
   OBJ_ARRAY,
   OBJ_MAP,
@@ -70,6 +72,20 @@ void object_set_marked(object* p_object, bool p_marked);
 
 static inline bool value_is_object_type(value p_value, object_type_enum p_type) {
   return IS_VALUE_STRICTLY_OBJECT(p_value) && OBJECT_TYPE(p_value) == p_type;
+}
+
+static inline bool value_is_fn(value p_value) {
+  if (IS_VALUE_STRICTLY_OBJECT(p_value)) {
+    const object_type_enum type = OBJECT_TYPE(p_value);
+    switch (type) {
+    case OBJ_CLOSURE:
+    case OBJ_NATIVE_FUNCTION:
+    case OBJ_ARMED_METHOD:
+      return true;
+    default:;
+    }
+  }
+  return false;
 }
 
 struct object_string {
@@ -124,26 +140,33 @@ object_closure* create_object_closure(object_function* p_function, object_specs*
 
 typedef struct {
   object object;
-  void* user_data;
+  void* userdata;
   object_type* type;
   ok_native_destructor destructor;
   ok_native_tracer tracer;
-} object_native_value;
+} object_native_instance;
 
-object_native_value* create_object_native_value(void* p_user_data,
-                                                ok_native_destructor p_destructor,
-                                                ok_native_tracer p_tracer,
-                                                object_specs* p_specs);
+object_native_instance* create_object_native_instance_allocated(size_t p_size,
+                                                                object_type* p_type,
+                                                                ok_native_destructor p_destructor,
+                                                                ok_native_tracer p_tracer,
+                                                                object_specs* p_specs);
+
+object_native_instance* create_object_native_instance_wrapped(void* p_userdata,
+                                                              object_type* p_type,
+                                                              ok_native_destructor p_destructor,
+                                                              ok_native_tracer p_tracer,
+                                                              object_specs* p_specs);
 
 typedef struct {
   object object;
-  string name;
+  object_string* name;
   uint16_t arity;
   ok_native_fn function;
 } object_native_function;
 
 object_native_function*
-create_object_native_function(ok_string_view p_name, uint16_t p_arity, ok_native_fn p_cb, object_specs* p_specs);
+create_object_native_function(object_string* p_name, uint16_t p_arity, ok_native_fn p_cb, object_specs* p_specs);
 
 typedef struct {
   object object;
@@ -163,15 +186,13 @@ typedef index_wrapper member;
 
 typedef enum {
   MEMBER_KIND_PROPERTY,
-  MEMBER_KIND_METHOD,
+  MEMBER_KIND_FN,
   MEMBER_KIND_NATIVE_PROPERTY,
 } member_kinds;
 
 typedef enum {
   MEMBER_FLAG_NONE = 0,
-  MEMBER_FLAG_READ_ONLY = 1 << 0,
-  MEMEBR_FLAG_PUBLIC = 1 << 1,
-  MEMBER_FLAG_PRIVATE = 1 << 2,
+  MEMBER_FLAG_STATIC = 1 << 0,
 } member_flags;
 
 MAP_DECLARE(member_map, object_string*, member, object_string*, hash_t)
@@ -200,13 +221,13 @@ struct object_type {
 };
 
 object_type* create_object_type(object_string* p_name, type_flags p_flags, object_specs* p_specs);
-bool object_type_set_ctor(object_type* p_type, uint8_t p_arity, ok_native_fn p_cb);
-bool object_type_add_method(object_type* p_type, object_string* p_name, value p_method, member_flags p_flags);
-bool object_type_add_native_property(object_type* p_type,
-                                     object_string* p_name,
-                                     native_property p_property,
-                                     member_flags p_flags);
-bool object_type_add_property(object_type* p_type, object_string* p_name, uint16_t* p_index, member_flags p_flags);
+bool object_type_set_ctor(object_type* p_type, value p_ctor /* native function! */);
+bool object_type_attach_fn(object_type* p_type, object_string* p_name, value p_method, member_flags p_flags);
+bool object_type_attach_native_property(object_type* p_type,
+                                        object_string* p_name,
+                                        native_property p_property,
+                                        member_flags p_flags);
+bool object_type_attach_property(object_type* p_type, object_string* p_name, uint16_t* p_index, member_flags p_flags);
 bool object_type_is_frozen(object_type* p_type);
 void object_type_freeze(object_type* p_type);
 
