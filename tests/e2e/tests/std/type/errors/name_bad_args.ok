@@ -1,0 +1,1 @@
+type.name(213); // expect error: expected 'type'

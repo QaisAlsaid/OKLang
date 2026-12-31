@@ -1,0 +1,2 @@
+let a = [];
+a.push = 1; // expect error: assignment to method

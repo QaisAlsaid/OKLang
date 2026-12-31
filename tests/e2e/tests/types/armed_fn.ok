@@ -1,0 +1,38 @@
+let a = [];
+let push = a.push;
+let pop = a.pop;
+
+push(10);
+push(20);
+print(a.len); // expect: 2
+print(pop()); // expect: 20
+print(a.len); // expect: 1
+
+// higher order
+fu apply(cb, val) {
+  cb(val);
+}
+apply(a.push, 99);
+print(a.pop()); // expect: 99
+
+// static armed
+let tof = type.of;
+print(tof(a) == arr); // expect: true
+
+// gc when receiver is only traceable from armed fn
+fu make_detached() {
+  let hidden = [];
+  hidden.push(44);
+  return hidden.pop;
+}
+
+let detached_pop = make_detached();
+let mut i = 0;
+while i < 300 {
+  let churn = "gc_churn";
+  let tmp = [];
+  tmp.push(churn);
+  i = i + 1;
+}
+print(detached_pop()); // expect: 44
+

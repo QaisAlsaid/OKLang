@@ -1,0 +1,1 @@
+num.nan = 0; // expect error: readonly property

@@ -443,8 +443,8 @@ static bool trace_object(gc* p_gc, object* p_object) {
     }
     break;
   }
-  case OBJ_ARMED_METHOD: {
-    object_armed_method* armed = (object_armed_method*)p_object;
+  case OBJ_ARMED_FN: {
+    object_armed_fn* armed = (object_armed_fn*)p_object;
     if (!mark_value(p_gc, armed->receiver) || !mark_value(p_gc, armed->method)) {
       return false;
     }

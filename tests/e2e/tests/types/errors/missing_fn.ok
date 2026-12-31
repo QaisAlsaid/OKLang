@@ -1,0 +1,2 @@
+let a = {};
+a.does_not_exist(); // expect error: has no property

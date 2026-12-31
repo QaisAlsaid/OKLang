@@ -942,7 +942,7 @@ perform_access_get(vm* p_vm, call_frame* p_frame, register_file* p_reg, uint16_t
     }
     ASSERT(m->a.kind == MEMBER_KIND_FN);
     object_specs s = {p_vm->alloc, p_vm->objects_store};
-    object_armed_method* armed = create_object_armed_method(rec, desc->methods.data[m->index], &s);
+    object_armed_fn* armed = create_object_armed_fn(rec, desc->methods.data[m->index], &s);
     if (armed == NULL) {
       runtime_error(p_vm, "out of memory: failed to arm static function.");
       return (interpret_result){RUNTIME_ERROR, NULL_AS_VALUE()};
@@ -974,7 +974,7 @@ perform_access_get(vm* p_vm, call_frame* p_frame, register_file* p_reg, uint16_t
   }
   value method = desc->methods.data[m->index];
   object_specs s = {p_vm->alloc, p_vm->objects_store};
-  object_armed_method* armed = create_object_armed_method(rec, method, &s);
+  object_armed_fn* armed = create_object_armed_fn(rec, method, &s);
   if (armed == NULL) {
     runtime_error(p_vm, "out of memory: failed to arm method.");
     return (interpret_result){RUNTIME_ERROR, NULL_AS_VALUE()};
@@ -2064,14 +2064,14 @@ static bool call_value(vm* p_vm,
   {
     object* obj = VALUE_AS_OBJECT(callee);
     switch (object_get_type(obj)) {
-    case OBJ_ARMED_METHOD: {
-      object_armed_method* armed = (object_armed_method*)obj;
+    case OBJ_ARMED_FN: {
+      object_armed_fn* armed = (object_armed_fn*)obj;
       const uint32_t needed = slot + p_argc + 2;
       if (!grow_register_file(p_vm, p_reg, needed)) {
         return false;
       }
       if (p_argc > 0) {
-        memmove(p_reg->array.data + slot + 2, p_reg->array.data + p_callee + 1, sizeof(value) * (size_t)p_argc);
+        memmove(p_reg->array.data + slot + 2, p_reg->array.data + slot + 1, sizeof(value) * (size_t)p_argc);
       }
       p_reg->array.data[slot + 1] = armed->receiver;
       p_reg->array.data[slot] = armed->method;

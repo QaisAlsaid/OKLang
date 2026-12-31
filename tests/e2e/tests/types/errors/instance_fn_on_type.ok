@@ -1,0 +1,2 @@
+let a = [];
+arr.push(a, 1); // expect error: has no static member

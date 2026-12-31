@@ -1,0 +1,1 @@
+[].pop(); // expect error: empty

@@ -1,0 +1,21 @@
+let items = [];
+let initial = items.len;
+items.push(10);
+items.push(20);
+print initial; // expect: 0
+print items.len; // expect: 2
+
+fu get_arr() {
+  let out = [];
+  out.push(5);
+  out.push(15);
+  return out;
+}
+
+get_arr().push(25);
+print get_arr().pop(); // expect: 15
+print get_arr().pop() + 5; // expect: 20
+
+print {"a": 1, "b": 2}.has("b"); // expect: true
+print "abcd".len; // expect: 4
+

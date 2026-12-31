@@ -190,7 +190,7 @@ bool std_init(ok* p_ok, allocators* p_alloc, object_store* p_store) {
     status &= ok_type_freeze(fn);
     object_store_set_builtin(p_store, OBJ_CLOSURE, VALUE_AS_TYPE(fn));
     object_store_set_builtin(p_store, OBJ_NATIVE_FUNCTION, VALUE_AS_TYPE(fn));
-    object_store_set_builtin(p_store, OBJ_ARMED_METHOD, VALUE_AS_TYPE(fn));
+    object_store_set_builtin(p_store, OBJ_ARMED_FN, VALUE_AS_TYPE(fn));
     status &= ok_global_define(p_ok, SV("fn"), fn, false);
   }
 

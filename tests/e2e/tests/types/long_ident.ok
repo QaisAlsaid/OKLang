@@ -1,0 +1,34 @@
+let a = [];
+if false {
+  a.id0; a.id1; a.id2; a.id3; a.id4; a.id5; a.id6; a.id7; a.id8; a.id9;
+  a.id10; a.id11; a.id12; a.id13; a.id14; a.id15; a.id16; a.id17; a.id18; a.id19;
+  a.id20; a.id21; a.id22; a.id23; a.id24; a.id25; a.id26; a.id27; a.id28; a.id29;
+  a.id30; a.id31; a.id32; a.id33; a.id34; a.id35; a.id36; a.id37; a.id38; a.id39;
+  a.id40; a.id41; a.id42; a.id43; a.id44; a.id45; a.id46; a.id47; a.id48; a.id49;
+  a.id50; a.id51; a.id52; a.id53; a.id54; a.id55; a.id56; a.id57; a.id58; a.id59;
+  a.id60; a.id61; a.id62; a.id63; a.id64; a.id65; a.id66; a.id67; a.id68; a.id69;
+  a.id70; a.id71; a.id72; a.id73; a.id74; a.id75; a.id76; a.id77; a.id78; a.id79;
+  a.id80; a.id81; a.id82; a.id83; a.id84; a.id85; a.id86; a.id87; a.id88; a.id89;
+  a.id90; a.id91; a.id92; a.id93; a.id94; a.id95; a.id96; a.id97; a.id98; a.id99;
+  a.id100; a.id101; a.id102; a.id103; a.id104; a.id105; a.id106; a.id107; a.id108; a.id109;
+  a.id110; a.id111; a.id112; a.id113; a.id114; a.id115; a.id116; a.id117; a.id118; a.id119;
+  a.id120; a.id121; a.id122; a.id123; a.id124; a.id125; a.id126; a.id127; a.id128; a.id129;
+  a.id130; a.id131; a.id132; a.id133; a.id134; a.id135; a.id136; a.id137; a.id138; a.id139;
+  a.id140; a.id141; a.id142; a.id143; a.id144; a.id145; a.id146; a.id147; a.id148; a.id149;
+  a.id150; a.id151; a.id152; a.id153; a.id154; a.id155; a.id156; a.id157; a.id158; a.id159;
+  a.id160; a.id161; a.id162; a.id163; a.id164; a.id165; a.id166; a.id167; a.id168; a.id169;
+  a.id170; a.id171; a.id172; a.id173; a.id174; a.id175; a.id176; a.id177; a.id178; a.id179;
+  a.id180; a.id181; a.id182; a.id183; a.id184; a.id185; a.id186; a.id187; a.id188; a.id189;
+  a.id190; a.id191; a.id192; a.id193; a.id194; a.id195; a.id196; a.id197; a.id198; a.id199;
+  a.id200; a.id201; a.id202; a.id203; a.id204; a.id205; a.id206; a.id207; a.id208; a.id209;
+  a.id210; a.id211; a.id212; a.id213; a.id214; a.id215; a.id216; a.id217; a.id218; a.id219;
+  a.id220; a.id221; a.id222; a.id223; a.id224; a.id225; a.id226; a.id227; a.id228; a.id229;
+  a.id230; a.id231; a.id232; a.id233; a.id234; a.id235; a.id236; a.id237; a.id238; a.id239;
+  a.id240; a.id241; a.id242; a.id243; a.id244; a.id245; a.id246; a.id247; a.id248; a.id249;
+  a.id250; a.id251; a.id252; a.id253; a.id254; a.id255; a.id256; a.id257; a.id258; a.id259;
+}
+
+a.push(123);
+print a.len; // expect: 1
+print a.pop(); // expect: 123
+

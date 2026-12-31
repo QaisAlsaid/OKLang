@@ -1,0 +1,7 @@
+print num.nan.is_nan(); // expect: true
+print num.inf.is_inf(); // expect: true
+print (-num.inf).is_inf(); // expect: true
+
+print type.of(arr) == type; // expect: true
+print type.name(arr); // expect: arr
+print type.name(type.of(true)); // expect: bool

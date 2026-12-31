@@ -450,28 +450,28 @@ object_type* create_object_type(object_string* p_name, type_flags p_flags, objec
   return type;
 }
 
-bool object_armed_method_init(object_armed_method* p_armed, value p_receiver, value p_method, object_specs* p_specs) {
+bool object_armed_fn_init(object_armed_fn* p_armed, value p_receiver, value p_method, object_specs* p_specs) {
   (void)p_specs;
-  object_init(&p_armed->object, OBJ_ARMED_METHOD);
+  object_init(&p_armed->object, OBJ_ARMED_FN);
   p_armed->receiver = p_receiver;
   p_armed->method = p_method;
   return true;
 }
 
-void object_armed_method_deinit(object_armed_method* p_armed, object_specs* p_specs) {
+void object_armed_fn_deinit(object_armed_fn* p_armed, object_specs* p_specs) {
   (void)p_specs;
   p_armed->receiver = NULL_AS_VALUE();
   p_armed->method = NULL_AS_VALUE();
   object_deinit(&p_armed->object);
 }
 
-object_armed_method* create_object_armed_method(value p_receiver, value p_method, object_specs* p_specs) {
-  object_armed_method* armed =
-      (object_armed_method*)p_specs->alloc->allocate(p_specs->alloc, sizeof(object_armed_method));
+object_armed_fn* create_object_armed_fn(value p_receiver, value p_method, object_specs* p_specs) {
+  object_armed_fn* armed =
+      (object_armed_fn*)p_specs->alloc->allocate(p_specs->alloc, sizeof(object_armed_fn));
   if (armed == NULL) {
     return NULL;
   }
-  if (!object_armed_method_init(armed, p_receiver, p_method, p_specs)) {
+  if (!object_armed_fn_init(armed, p_receiver, p_method, p_specs)) {
     p_specs->alloc->release(p_specs->alloc, armed);
   }
   object_store_append(p_specs->store, (object*)armed);
@@ -504,8 +504,8 @@ void object_dispatch_deinit(object* p_object, object_specs* p_specs) {
   case OBJ_MAP:
     object_map_deinit((object_map*)p_object, p_specs);
     break;
-  case OBJ_ARMED_METHOD:
-    object_armed_method_deinit((object_armed_method*)p_object, p_specs);
+  case OBJ_ARMED_FN:
+    object_armed_fn_deinit((object_armed_fn*)p_object, p_specs);
     break;
   case OBJ_TYPE:
     object_type_deinit((object_type*)p_object, p_specs);
@@ -564,8 +564,8 @@ void object_debug_print(object* p_object) {
     printf("<map %p l: %zu>", (void*)p_object, map->map.count);
     break;
   }
-  case OBJ_ARMED_METHOD: {
-    object_armed_method* armed = (object_armed_method*)p_object;
+  case OBJ_ARMED_FN: {
+    object_armed_fn* armed = (object_armed_fn*)p_object;
     printf("<armed method %p r: ", (void*)p_object);
     value_debug_print(armed->receiver);
     printf(" m: ");

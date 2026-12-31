@@ -1,0 +1,1 @@
+({}).has(); // expect error: expected 2 arguments

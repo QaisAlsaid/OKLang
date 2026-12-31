@@ -1,0 +1,2 @@
+let a = [];
+a.len = 10; // expect error: readonly property

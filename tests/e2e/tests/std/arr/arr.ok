@@ -17,3 +17,8 @@ print(a.pop()); // expect: 300
 print(a.pop()); // expect: 200
 print(a.pop()); // expect: 100
 print(a.len); // expect: 0
+
+a.push(10);
+a.push("hi");
+a.push(true);
+print(a.len); // expect: 3

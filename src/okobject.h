@@ -56,7 +56,7 @@ typedef enum {
   OBJ_NATIVE_FUNCTION,
   OBJ_ARRAY,
   OBJ_MAP,
-  OBJ_ARMED_METHOD,
+  OBJ_ARMED_FN,
   OBJ_TYPE,
   __OBJ__COUNT__,
 } object_type_enum;
@@ -80,7 +80,7 @@ static inline bool value_is_fn(value p_value) {
     switch (type) {
     case OBJ_CLOSURE:
     case OBJ_NATIVE_FUNCTION:
-    case OBJ_ARMED_METHOD:
+    case OBJ_ARMED_FN:
       return true;
     default:;
     }
@@ -235,9 +235,9 @@ typedef struct {
   object object;
   value receiver;
   value method;
-} object_armed_method;
+} object_armed_fn;
 
-object_armed_method* create_object_armed_method(value p_receiver, value p_method, object_specs* p_specs);
+object_armed_fn* create_object_armed_fn(value p_receiver, value p_method, object_specs* p_specs);
 
 // TODO: instead of dispatch attach a static const function pointer to a destructor for each type on construction!!
 void object_dispatch_deinit(object* p_object, object_specs* p_specs);

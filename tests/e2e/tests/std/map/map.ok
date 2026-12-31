@@ -13,3 +13,18 @@ print(m.remove("b")); // expect: false
 print(m.len); // expect: 1
 print(m["a"]); // expect: 1
 print(m["b"]); // expect: null
+
+fu key() {
+  return "value";
+}
+
+m[key] = "value";
+
+print(m.len); // expect: 2
+print(m[key]); // expect: value
+print(m.remove(key)); // expect: true
+print(m.len); // expect: 1
+print(m[key]); // expect: null
+print(m.remove("a")); // expect: true
+print(m.len); // expect: 0
+print(m["a"]); // expect: null
