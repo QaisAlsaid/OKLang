@@ -1,5 +1,6 @@
 #include "okspecs.h"
 #include "ok/ok_specs.h"
+#include "okdiag.h"
 
 #include <stdlib.h>
 
@@ -10,5 +11,8 @@ void patch_specs(ok_specs* p_specs) {
     p_specs->allocators.reallocate = realloc;
     p_specs->allocators.allocate = malloc;
     p_specs->allocators.release = free;
+  }
+  if (p_specs->sink == NULL) {
+    p_specs->sink = diag_default_sink;
   }
 }

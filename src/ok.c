@@ -1,3 +1,4 @@
+#include "okdiag.h"
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -24,6 +25,7 @@ struct ok {
   ok_source source;
   allocators alloc;
   ok_allocators raw_alloc;
+  diag diag;
 };
 
 ok* ok_create(ok_specs p_specs) {
@@ -34,6 +36,7 @@ ok* ok_create(ok_specs p_specs) {
   }
   okay->raw_alloc = p_specs.allocators;
   okay->alloc = create_allocators(&okay->raw_alloc);
+  diag_init(&okay->diag, (diag_specs){.alloc = &okay->alloc, .sink = p_specs.sink, .ok = okay});
 
   object_store_init(&okay->objects_store, &okay->alloc);
 
@@ -42,12 +45,17 @@ ok* ok_create(ok_specs p_specs) {
 
   globals_store_init(&okay->globals_store, &okay->alloc);
   gc_watch_globals(&okay->gc, &okay->globals_store);
-  compiler_specs compiler_specs = {
-      .alloc = &okay->alloc, .objects_store = &okay->objects_store, .globals_store = &okay->globals_store};
+  compiler_specs compiler_specs = {.alloc = &okay->alloc,
+                                   .diag = &okay->diag,
+                                   .objects_store = &okay->objects_store,
+                                   .globals_store = &okay->globals_store};
   compiler_init(&okay->compiler, compiler_specs);
   gc_watch_compiler(&okay->gc, &okay->compiler);
-  vm_specs vm_specs = {
-      .alloc = &okay->alloc, .globals_store = &okay->globals_store, .objects_store = &okay->objects_store, .ok = okay};
+  vm_specs vm_specs = {.alloc = &okay->alloc,
+                       .diag = &okay->diag,
+                       .globals_store = &okay->globals_store,
+                       .objects_store = &okay->objects_store,
+                       .ok = okay};
   vm_init(&okay->vm, vm_specs);
   gc_watch_vm(&okay->gc, &okay->vm);
   if (!std_init(okay, &okay->alloc, &okay->objects_store)) {
@@ -60,7 +68,7 @@ ok* ok_create(ok_specs p_specs) {
 ok_result ok_run(ok* p_ok, ok_source p_source) {
   p_ok->source = p_source;
   parser parser;
-  parser_specs specs = {.alloc = &p_ok->alloc, .source = &p_ok->source};
+  parser_specs specs = {.alloc = &p_ok->alloc, .diag = &p_ok->diag, .source = &p_ok->source};
   parser_init(&parser, specs);
   parse_result parse_result = parser_parse(&parser);
   if (parse_result.status != PARSE_OK) {
@@ -87,7 +95,6 @@ ok_result ok_run(ok* p_ok, ok_source p_source) {
   }
   interpret_specs interpret_specs;
   interpret_specs.function = compile_result.function;
-  interpret_specs.source = &p_ok->source;
   interpret_result interpret_result = vm_interpret(&p_ok->vm, interpret_specs);
   if (interpret_result.status != RUNTIME_OK) {
     interpret_result_deinit(&interpret_result);
@@ -103,6 +110,7 @@ void ok_free(ok* p_ok) {
   globals_store_deinit(&p_ok->globals_store);
   object_store_deinit(&p_ok->objects_store);
   gc_deinit(&p_ok->gc);
+  diag_deinit(&p_ok->diag);
   p_ok->alloc.release(&p_ok->alloc, p_ok);
 }
 

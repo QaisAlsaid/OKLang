@@ -10,6 +10,7 @@ void lexer_init(lexer* p_lexer, const char* p_src) {
   p_lexer->current = p_src;
   p_lexer->line_info.line = 1;
   p_lexer->line_info.offset = 1;
+  p_lexer->line_info.column = 1;
 }
 
 void lexer_deinit(lexer* p_lexer) {
@@ -17,6 +18,7 @@ void lexer_deinit(lexer* p_lexer) {
   p_lexer->current = NULL;
   p_lexer->line_info.line = 0;
   p_lexer->line_info.offset = 0;
+  p_lexer->line_info.column = 0;
 }
 
 static bool at_end(lexer* p_lexer) {
@@ -43,6 +45,7 @@ static token create_error_token(lexer* p_lexer, const char* p_message) {
 
 static char advance(lexer* p_lexer) {
   p_lexer->line_info.offset++;
+  p_lexer->line_info.column++;
   return (++p_lexer->current)[-1];
 }
 
@@ -71,6 +74,7 @@ static token string(lexer* p_lexer, char p_start, bool p_multiline) {
       return error;
     } else if (peek(p_lexer) == '\n') {
       p_lexer->line_info.line++;
+      p_lexer->line_info.column = 1;
     }
     advance(p_lexer);
   }
@@ -390,6 +394,7 @@ start:
   }
   case '\n':
     p_lexer->line_info.line++;
+    p_lexer->line_info.column = 1;
     goto start;
   case ' ':
   case '\t':

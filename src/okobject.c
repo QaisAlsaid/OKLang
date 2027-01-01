@@ -81,6 +81,7 @@ object_string* create_object_string(const ok_string_view p_string, object_specs*
 
 static void object_function_init(object_function* p_object_function,
                                  object_string* p_name,
+                                 ok_string_view p_source_path,
                                  uint16_t p_arity,
                                  object_specs* p_specs) {
   object_init(&p_object_function->object, OBJ_FUNCTION);
@@ -88,7 +89,7 @@ static void object_function_init(object_function* p_object_function,
   p_object_function->arity = p_arity;
   p_object_function->registers = 0;
   upvalue_descriptor_array_init(&p_object_function->upvalues, p_specs->alloc, NULL);
-  chunk_init(&p_object_function->chunk, p_specs->alloc);
+  chunk_init(&p_object_function->chunk, p_specs->alloc, p_source_path);
 }
 
 static void object_function_deinit(object_function* p_object_function, object_specs* p_specs) {
@@ -100,12 +101,13 @@ static void object_function_deinit(object_function* p_object_function, object_sp
   object_deinit(&p_object_function->object);
 }
 
-object_function* create_object_function(object_string* p_name, uint16_t p_arity, object_specs* p_specs) {
+object_function*
+create_object_function(object_string* p_name, ok_string_view p_source_path, uint16_t p_arity, object_specs* p_specs) {
   object_function* object_fu = (object_function*)p_specs->alloc->allocate(p_specs->alloc, sizeof(object_function));
   if (object_fu == NULL) {
     return NULL;
   }
-  object_function_init(object_fu, p_name, p_arity, p_specs);
+  object_function_init(object_fu, p_name, p_source_path, p_arity, p_specs);
   object_store_append(p_specs->store, (object*)object_fu);
   return object_fu;
 }
@@ -466,8 +468,7 @@ void object_armed_fn_deinit(object_armed_fn* p_armed, object_specs* p_specs) {
 }
 
 object_armed_fn* create_object_armed_fn(value p_receiver, value p_method, object_specs* p_specs) {
-  object_armed_fn* armed =
-      (object_armed_fn*)p_specs->alloc->allocate(p_specs->alloc, sizeof(object_armed_fn));
+  object_armed_fn* armed = (object_armed_fn*)p_specs->alloc->allocate(p_specs->alloc, sizeof(object_armed_fn));
   if (armed == NULL) {
     return NULL;
   }

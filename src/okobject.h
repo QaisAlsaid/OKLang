@@ -111,7 +111,8 @@ typedef struct {
   upvalue_descriptor_array upvalues;
 } object_function;
 
-object_function* create_object_function(object_string* p_name, uint16_t p_arity, object_specs* p_specs);
+object_function*
+create_object_function(object_string* p_name, ok_string_view p_source_path, uint16_t p_arity, object_specs* p_specs);
 
 typedef struct object_upvalue {
   object object;

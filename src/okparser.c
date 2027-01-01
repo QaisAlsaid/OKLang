@@ -164,6 +164,7 @@ void parser_init(parser* p_parser, parser_specs p_specs) {
   p_parser->had_error = false;
   p_parser->source = p_specs.source;
   p_parser->alloc = p_specs.alloc;
+  p_parser->diag = p_specs.diag;
   lexer_init(&p_parser->lexer, p_parser->source->code);
   advance(p_parser);
 }
@@ -171,6 +172,7 @@ void parser_init(parser* p_parser, parser_specs p_specs) {
 void parser_deinit(parser* p_parser) {
   lexer_deinit(&p_parser->lexer);
   p_parser->source = NULL;
+  p_parser->diag = NULL;
 }
 
 parse_result parser_parse(parser* p_parser) {
@@ -191,37 +193,40 @@ void parse_result_deinit(parse_result* parse_result) {
 }
 
 void error_at(parser* p_parser, token p_token, const ok_string_view p_message) {
-  report_at(&p_parser->panic,
-            &p_parser->had_error,
-            p_token.type == TOKEN_EOF,
-            p_parser->source,
-            &p_token,
-            REPORT_SEVERITY_ERROR,
-            p_message);
+  diag_report(p_parser->diag,
+              &p_parser->panic,
+              &p_parser->had_error,
+              ok_create_string_view(p_parser->source->path, OK_STRING_VIEW_CALCULATE_LENGTH, true),
+              ok_create_string_view(p_parser->source->code, OK_STRING_VIEW_CALCULATE_LENGTH, true),
+              &p_token.line_info,
+              p_message,
+              NULL,
+              0,
+              OK_DIAG_FLAG_ERROR | (p_token.type == TOKEN_EOF ? OK_DIAG_FLAG_EOF : OK_DIAG_FLAG_NONE));
 }
 
 void error_at_noted(parser* p_parser, token p_token, const ok_string_view p_message, const ok_string_view p_note) {
-  report_at_noted(&p_parser->panic,
-                  &p_parser->had_error,
-                  p_token.type == TOKEN_EOF,
-                  p_parser->source,
-                  &p_token,
-                  REPORT_SEVERITY_ERROR,
-                  p_message,
-                  p_note);
+  diag_report(p_parser->diag,
+              &p_parser->panic,
+              &p_parser->had_error,
+              ok_create_string_view(p_parser->source->path, OK_STRING_VIEW_CALCULATE_LENGTH, true),
+              ok_create_string_view(p_parser->source->code, OK_STRING_VIEW_CALCULATE_LENGTH, true),
+              &p_token.line_info,
+              p_message,
+              &p_note,
+              1,
+              OK_DIAG_FLAG_ERROR | (p_token.type == TOKEN_EOF ? OK_DIAG_FLAG_EOF : OK_DIAG_FLAG_NONE));
 }
 
 bool advance(parser* p_parser) {
-  allocators* alloc = p_parser->alloc;
   p_parser->previous = p_parser->current;
   for (;;) {
     p_parser->current = lexer_lex(&p_parser->lexer);
     if (p_parser->current.type != TOKEN_ERROR) {
       break;
     }
-    string message = asprint(alloc, "%*.s", p_parser->current.length, p_parser->current.start);
-    error_at(p_parser, p_parser->current, ok_create_string_view_from_string(message));
-    string_deinit(&message, alloc);
+    error_at(
+        p_parser, p_parser->current, ok_create_string_view(p_parser->current.start, p_parser->current.length, true));
     return false;
   }
   return true;

@@ -1,8 +1,10 @@
 #ifndef OK_SPECS_H
 #define OK_SPECS_H
 
-#include "ok_fwd.h"
 #include <stddef.h>
+
+#include "ok_diag.h"
+#include "ok_fwd.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -20,6 +22,8 @@ struct ok_allocators {
 
 struct ok_specs {
   ok_allocators allocators;
+  ok_diag_sink sink;
+  void* userdata;
 };
 
 #ifdef __cplusplus

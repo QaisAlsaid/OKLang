@@ -21,6 +21,7 @@ typedef struct {
 typedef struct {
   uint32_t offset;
   uint32_t line;
+  uint32_t column;
 } ok_line_info;
 
 typedef struct {

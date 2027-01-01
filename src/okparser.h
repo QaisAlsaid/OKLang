@@ -5,6 +5,7 @@
 
 #include "ok/ok_source.h"
 #include "okast.h"
+#include "okdiag.h"
 #include "oklexer.h"
 #include "oktoken.h"
 
@@ -34,6 +35,7 @@ typedef enum {
 typedef struct {
   ok_source* source;
   allocators* alloc;
+  diag* diag;
   lexer lexer;
   token current;
   token previous;
@@ -54,6 +56,7 @@ void parse_result_deinit(parse_result* parse_result);
 typedef struct {
   ok_source* source;
   allocators* alloc;
+  diag* diag;
 } parser_specs;
 
 void parser_init(parser* p_parser, parser_specs p_specs);

@@ -24,8 +24,9 @@ bool source_info_write(source_info* p_source_info, const ok_line_info_repeated p
   return true;
 }
 
-void chunk_init(chunk* p_chunk, allocators* p_alloc) {
+void chunk_init(chunk* p_chunk, allocators* p_alloc, const ok_string_view p_path) {
   p_chunk->alloc = p_alloc;
+  p_chunk->path = create_string_from_string_view(p_path, p_alloc);
   code_init(&p_chunk->code, p_alloc, NULL);
   identifiers_init(&p_chunk->identifiers, p_alloc, p_alloc);
   value_array_init(&p_chunk->constants, p_alloc, NULL);
@@ -33,6 +34,7 @@ void chunk_init(chunk* p_chunk, allocators* p_alloc) {
 }
 
 void chunk_deinit(chunk* p_chunk) {
+  string_deinit(&p_chunk->path, p_chunk->alloc);
   code_deinit(&p_chunk->code);
   identifiers_deinit(&p_chunk->identifiers);
   value_array_deinit(&p_chunk->constants);

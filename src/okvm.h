@@ -3,6 +3,7 @@
 
 #include "okarray.h"
 #include "okchunk.h"
+#include "okdiag.h"
 #include "okfwd.h"
 #include "okobject.h"
 
@@ -40,11 +41,11 @@ typedef struct {
 } execution_state;
 
 struct vm {
+  allocators* alloc;
+  diag* diag;
   execution_state* current_execution_state;
-  ok_source* source;
   object_store* objects_store;
   globals_store* globals_store;
-  allocators* alloc;
   ok* ok;
 };
 
@@ -61,14 +62,14 @@ typedef struct {
 void interpret_result_deinit(interpret_result* p_interpret_result);
 
 typedef struct {
+  allocators* alloc;
+  diag* diag;
   object_store* objects_store;
   globals_store* globals_store;
-  allocators* alloc;
   ok* ok;
 } vm_specs;
 
 typedef struct {
-  ok_source* source;
   object_function* function;
 } interpret_specs;
 

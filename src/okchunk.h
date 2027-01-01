@@ -353,11 +353,12 @@ struct chunk {
   code code;
   identifiers identifiers;
   value_array constants;
+  string path;
   source_info source_info;
   allocators* alloc;
 };
 
-void chunk_init(chunk* p_chunk, allocators* p_alloc);
+void chunk_init(chunk* p_chunk, allocators* p_alloc, const ok_string_view p_path);
 void chunk_deinit(chunk* p_chunk);
 
 bool chunk_write_word(chunk* p_chunk, const word p_word, const ok_line_info p_line_info);

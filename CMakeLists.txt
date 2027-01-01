@@ -57,6 +57,7 @@ target_sources(ok PRIVATE
   src/okspecs.c
   src/okgc.c
   src/okstd.c
+  src/okdiag.c
 )
 
 target_include_directories(ok 

@@ -4,6 +4,7 @@
 #include "ok/ok_source.h"
 #include "okast.h"
 #include "okchunk.h"
+#include "okdiag.h"
 #include "okfwd.h"
 #include "okglobals_store.h"
 #include "okindex.h"
@@ -185,6 +186,7 @@ ARRAY_DECLARE(compile_contexts, compile_context)
 struct compiler {
   ok_source* source;
   allocators* alloc;
+  diag* diag;
   object_store* objects_store;
   globals_store* globals_store;
   compile_contexts contexts;
@@ -204,6 +206,7 @@ typedef struct {
 
 typedef struct {
   allocators* alloc;
+  diag* diag;
   object_store* objects_store;
   globals_store* globals_store;
 } compiler_specs;

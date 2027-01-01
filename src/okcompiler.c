@@ -241,18 +241,29 @@ static void error_at_noted(compiler* p_compiler,
                            const ast_node* p_author,
                            const ok_string_view p_message,
                            const ok_string_view p_note) {
-  report_at_noted(&p_compiler->panic,
-                  &p_compiler->had_error,
-                  p_author->node_type == AST_EOF_STATEMENT,
-                  p_compiler->source,
-                  &p_author->token,
-                  REPORT_SEVERITY_ERROR,
-                  p_message,
-                  p_note);
+  diag_report(p_compiler->diag,
+              &p_compiler->panic,
+              &p_compiler->had_error,
+              ok_create_string_view(p_compiler->source->path, OK_STRING_VIEW_CALCULATE_LENGTH, true),
+              ok_create_string_view(p_compiler->source->code, OK_STRING_VIEW_CALCULATE_LENGTH, true),
+              &p_author->token.line_info,
+              p_message,
+              &p_note,
+              1,
+              OK_DIAG_FLAG_ERROR | (p_author->token.type == TOKEN_EOF ? OK_DIAG_FLAG_EOF : OK_DIAG_FLAG_NONE));
 }
 
 static void error_at(compiler* p_compiler, const ast_node* p_author, const ok_string_view p_message) {
-  error_at_noted(p_compiler, p_author, p_message, ok_create_string_view(NULL, 0, false));
+  diag_report(p_compiler->diag,
+              &p_compiler->panic,
+              &p_compiler->had_error,
+              ok_create_string_view(p_compiler->source->path, OK_STRING_VIEW_CALCULATE_LENGTH, true),
+              ok_create_string_view(p_compiler->source->code, OK_STRING_VIEW_CALCULATE_LENGTH, true),
+              &p_author->token.line_info,
+              p_message,
+              NULL,
+              0,
+              OK_DIAG_FLAG_ERROR | (p_author->token.type == TOKEN_EOF ? OK_DIAG_FLAG_EOF : OK_DIAG_FLAG_NONE));
 }
 
 static void report_oom(compiler* p_compiler, const ast_node* p_author) {
@@ -338,7 +349,8 @@ begin_context(compiler* p_compiler, ok_string_view p_name, function_type p_type,
     return false;
   }
   gc_guard_up(alloc->gc, OBJECT_AS_VALUE(obj_str));
-  object_function* obj_fu = create_object_function(obj_str, p_arity, &s);
+  object_function* obj_fu = create_object_function(
+      obj_str, ok_create_string_view(p_compiler->source->path, OK_STRING_VIEW_CALCULATE_LENGTH, true), p_arity, &s);
   gc_guard_down(alloc->gc);
   if (obj_fu == NULL) {
     report_oom(p_compiler, p_author);
@@ -529,6 +541,7 @@ void compiler_init(compiler* p_compiler, compiler_specs p_specs) {
   p_compiler->had_error = false;
   p_compiler->panic = false;
   p_compiler->alloc = p_specs.alloc;
+  p_compiler->diag = p_specs.diag;
   p_compiler->globals_store = p_specs.globals_store;
   compile_contexts_init(&p_compiler->contexts, p_compiler->alloc, p_compiler->alloc);
 }
@@ -539,6 +552,7 @@ void compiler_deinit(compiler* p_compiler) {
   p_compiler->globals_store = NULL;
   p_compiler->had_error = false;
   p_compiler->panic = false;
+  p_compiler->diag = NULL;
   compile_contexts_deinit(&p_compiler->contexts);
 }
 
@@ -580,6 +594,7 @@ compile_result compiler_compile(compiler* p_compiler, compile_specs p_specs) {
   }
 ret: {
   compiler_specs specs = {.alloc = p_compiler->alloc,
+                          .diag = p_compiler->diag,
                           .objects_store = p_compiler->objects_store,
                           .globals_store = p_compiler->globals_store};
   compiler_deinit(p_compiler);
@@ -1518,10 +1533,8 @@ static bool compile_identifier(compiler* p_compiler,
                                uint32_t p_requested_count,
                                expression_result* p_out) {
   (void)p_dest;
+  (void)p_requested_count;
   ASSERT_MSG(p_requested_count <= 1, "invalid requested count to compile_identifier.");
-  if (p_requested_count == 0) {
-    return true;
-  }
 
   ok_string_view ident_str = ast_identifier_expression_get_value(p_identifier);
   location loc = resolve_variable(p_compiler, ident_str, (ast_node*)p_identifier);

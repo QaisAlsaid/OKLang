@@ -51,9 +51,9 @@ static interpret_result vm_error(execution_state* p_exe) {
 
 void vm_init(vm* p_vm, vm_specs p_specs) {
   p_vm->alloc = p_specs.alloc;
+  p_vm->diag = p_specs.diag;
   p_vm->objects_store = p_specs.objects_store;
   p_vm->globals_store = p_specs.globals_store;
-  p_vm->source = NULL;
   p_vm->ok = p_specs.ok;
   p_vm->current_execution_state = p_vm->alloc->allocate(p_vm->alloc, sizeof(execution_state));
   p_vm->current_execution_state->open_upvalues = NULL;
@@ -66,7 +66,7 @@ void vm_init(vm* p_vm, vm_specs p_specs) {
 }
 
 void vm_deinit(vm* p_vm) {
-  p_vm->source = NULL;
+  p_vm->diag = NULL;
   p_vm->globals_store = NULL;
   p_vm->objects_store = NULL;
   p_vm->ok = NULL;
@@ -93,7 +93,6 @@ bool vm_native_error(vm* p_vm, ok_string_view p_message) {
 interpret_result vm_interpret(vm* p_vm, interpret_specs p_specs) {
   execution_state* exe = p_vm->current_execution_state;
   register_file* reg = &exe->registers;
-  p_vm->source = p_specs.source; // TODO: having it this way means only one source per vm. but it's ok will fix soon.
   value vfn = OBJECT_AS_VALUE(p_specs.function);
   gc_guard_up(p_vm->alloc->gc, vfn); // TODO array based gc guard
   // reg->array.data[exe->registers.top] = vfn;
@@ -1906,50 +1905,72 @@ interpret_result run_until(vm* p_vm, uint32_t p_call_depth) {
 
 void runtime_error(vm* p_vm, const char* p_fmt, ...) {
   execution_state* exe = p_vm->current_execution_state;
+
+  char buff[512];
   va_list ap;
-
-  if (exe->call_stack.count > 0) {
-    call_frame* frame = &exe->call_stack.data[exe->call_stack.count - 1];
-
-    size_t instruction = frame->ip - frame->closure->function->chunk.code.data - 1;
-
-    ok_line_info_repeated* info = chunk_find_line_info(&frame->closure->function->chunk, instruction);
-
-    if (info != NULL && p_vm->source != NULL) {
-      fprintf(stderr, "\n%s:%d:%d ", p_vm->source->path, info->line_info.line, info->line_info.offset);
-    }
+  va_start(ap, p_fmt);
+  int c = vsnprintf(buff, sizeof(buff), p_fmt, ap);
+  va_end(ap);
+  size_t pos = 0;
+  if (c > 0) {
+    pos = (size_t)c < sizeof(buff) ? (size_t)c : sizeof(buff) - 1;
   }
 
-  va_start(ap, p_fmt);
-  vfprintf(stderr, p_fmt, ap);
-  va_end(ap);
-  fputc('\n', stderr);
+  ok_string_view path = ok_create_string_view("<host>", 6, true);
+  ok_line_info* span = NULL;
+
+  char trace_buf[2048];
+  size_t trace_pos = 0;
+  ok_string_view notes[33];
+  uint32_t notes_count = 0;
 
   if (exe->call_stack.count > 0) {
-    fputs("stack trace (most recent call last):\n", stderr);
+    call_frame* top = &exe->call_stack.data[exe->call_stack.count - 1];
+    size_t top_inst = top->ip - top->closure->function->chunk.code.data - 1;
+    ok_line_info_repeated* top_info = chunk_find_line_info(&top->closure->function->chunk, top_inst);
+    path = ok_create_string_view_from_string(top->closure->function->chunk.path);
+    span = top_info != NULL ? &top_info->line_info : NULL;
 
-    for (uint32_t i = 0; i < exe->call_stack.count; ++i) {
+    notes[notes_count++] = ok_create_string_view("stack trace (most recent call last):", 36, true);
+    for (uint32_t i = 0; i < exe->call_stack.count && notes_count < 33; ++i) {
       call_frame* frame = &exe->call_stack.data[i];
+      size_t inst = frame->ip - frame->closure->function->chunk.code.data - 1;
+      ok_line_info_repeated* info = chunk_find_line_info(&frame->closure->function->chunk, inst);
+      ok_string_view fpath = ok_create_string_view_from_string(frame->closure->function->chunk.path);
 
-      uint32_t instruction = frame->ip - frame->closure->function->chunk.code.data - 1;
-
-      ok_line_info_repeated* info = chunk_find_line_info(&frame->closure->function->chunk, instruction);
-
-      if (info != NULL && p_vm->source != NULL) {
-        fprintf(stderr,
-                "%s:%d:%d in %s.\n",
-                p_vm->source->path,
-                info->line_info.line,
-                info->line_info.offset,
-                frame->closure->function->name->string.chars);
-      } else {
-        fprintf(stderr,
-                "%s in %s.\n",
-                p_vm->source != NULL ? p_vm->source->path : "<host>",
-                frame->closure->function->name->string.chars);
+      char* dst = trace_pos < sizeof(trace_buf) ? trace_buf + trace_pos : NULL;
+      size_t avail = trace_pos < sizeof(trace_buf) ? sizeof(trace_buf) - trace_pos : 0;
+      int n = info != NULL ? snprintf(dst,
+                                      avail,
+                                      "%.*s:%u:%u in %s",
+                                      (int)ok_string_view_get_length(&fpath),
+                                      fpath.chars,
+                                      info->line_info.line,
+                                      info->line_info.column,
+                                      frame->closure->function->name->string.chars)
+                           : snprintf(dst,
+                                      avail,
+                                      "%.*s in %s",
+                                      (int)ok_string_view_get_length(&fpath),
+                                      fpath.chars,
+                                      frame->closure->function->name->string.chars);
+      if (n > 0 && (size_t)n < avail) {
+        notes[notes_count++] = ok_create_string_view(dst, (size_t)n, true);
+        trace_pos += (size_t)n + 1;
       }
     }
   }
+
+  diag_report(p_vm->diag,
+              NULL,
+              NULL,
+              path,
+              ok_create_string_view(NULL, 0, false),
+              span,
+              ok_create_string_view(buff, pos, true),
+              notes,
+              notes_count,
+              OK_DIAG_FLAG_ERROR);
 
   exe->registers.top = 0;
   exe->call_stack.count = 0;
